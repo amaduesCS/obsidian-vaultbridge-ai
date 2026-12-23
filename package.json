@@ -1,0 +1,42 @@
+{
+  "name": "obsidian-vaultbridge-ai",
+  "version": "1.0.0",
+  "description": "Connect your Obsidian vault to Ollama, LM Studio, GLM-5.4, and DeepSeek with built-in secret redaction and a localhost 127.0.0.1 MCP bridge for Cursor and Claude Desktop.",
+  "main": "main.js",
+  "license": "MIT",
+  "author": "VaultBridge Labs",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/amaduesCS/obsidian-vaultbridge-ai"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "mcp",
+    "model-context-protocol",
+    "ollama",
+    "lm-studio",
+    "glm",
+    "deepseek",
+    "local-llm",
+    "secret-redaction",
+    "privacy",
+    "cursor",
+    "claude-desktop"
+  ],
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "typecheck": "tsc -noEmit -skipLibCheck",
+    "bundle": "node esbuild.config.mjs production",
+    "package": "node scripts/package-release.mjs",
+    "test": "node --test test/vaultbridge.test.mjs",
+    "verify": "npm run build && npm run package && node --check main.js && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.25.0",
+    "obsidian": "latest",
+    "typescript": "^5.7.2"
+  }
+}
