@@ -10,7 +10,6 @@ import fs from 'fs';
 import path from 'path';
 
 export const ALWAYS_BLOCKED_SEGMENTS = Object.freeze([
-  '.obsidian',
   '.git',
   '.trash',
   '.ds_store',
@@ -22,6 +21,8 @@ export interface VaultAccessPolicy {
   allowedFolders: string[];
   /** Relative folder prefixes that are always denied. */
   excludedFolders: string[];
+  /** Optional custom Obsidian config directory name (blocked unconditionally). */
+  configDir?: string;
 }
 
 export interface PathCheckResult {
@@ -99,10 +100,11 @@ export function checkVaultRelativePath(
     return { allowed: false, reason: 'Path resolves to empty vault root.' };
   }
 
-  // Unconditionally block .obsidian, .git, .trash, etc. anywhere in path
+  // Unconditionally block hidden dot-directories (config dir, .git, .trash, etc.) and custom configDir
+  const customConfigDir = policy.configDir ? normalizeFolderEntry(policy.configDir).toLowerCase() : '';
   for (const seg of rawSegments) {
     const lower = seg.toLowerCase();
-    if (ALWAYS_BLOCKED_SEGMENTS.includes(lower)) {
+    if (ALWAYS_BLOCKED_SEGMENTS.includes(lower) || (customConfigDir && lower === customConfigDir)) {
       return { allowed: false, reason: `System directory "${seg}" is always blocked.` };
     }
     if (seg.startsWith('.')) {
@@ -779,7 +781,7 @@ export function applyAutoLinks(
       const idx = tokens.push(replacement) - 1;
       masked =
         masked.slice(0, match.index) +
-        `\u0000VBTOK_${idx}\u0000` +
+        `\uE000VBTOK_${idx}\uE000` +
         masked.slice(match.index + matchedText.length);
 
       alreadyLinked.add(targetKey);
@@ -787,7 +789,7 @@ export function applyAutoLinks(
       linksAdded++;
     }
 
-    return masked.replace(/\u0000VBTOK_(\d+)\u0000/g, (_, idxStr) => tokens[Number(idxStr)] ?? '');
+    return masked.replace(/\uE000VBTOK_(\d+)\uE000/g, (_, idxStr) => tokens[Number(idxStr)] ?? '');
   });
 
   return {

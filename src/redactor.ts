@@ -95,7 +95,7 @@ const INLINE_IGNORE_MARKER = /vaultbridge-ignore(?:-line)?/i;
 
 function shannonEntropy(value: string): number {
   if (!value) return 0;
-  const counts: Record<string, number> = Object.create(null);
+  const counts = Object.create(null) as Record<string, number>;
   for (let i = 0; i < value.length; i++) {
     const ch = value[i];
     counts[ch] = (counts[ch] || 0) + 1;
@@ -117,7 +117,7 @@ function isObviousPlaceholder(value: string): boolean {
       return true;
     }
   }
-  const counts: Record<string, number> = Object.create(null);
+  const counts = Object.create(null) as Record<string, number>;
   let maxCount = 0;
   for (let i = 0; i < lower.length; i++) {
     const ch = lower[i];
@@ -210,11 +210,11 @@ const BUILTIN_RULES: BuiltinRule[] = [
     },
   },
   {
-    id: 'zhipu_glm_key',
-    name: 'Zhipu GLM API Key',
+    id: 'composite_hex_api_key',
+    name: 'Composite Hex API Key',
     severity: 'Critical',
     regex: /(?<![0-9a-fA-F])([0-9a-f]{32}\.[A-Za-z0-9]{12,24})(?![A-Za-z0-9_])/g,
-    classify: () => 'ZHIPU_GLM_KEY',
+    classify: () => 'COMPOSITE_API_KEY',
     validate(match) {
       const [idPart, secretPart] = match.split('.');
       if (!idPart || !secretPart) return false;
@@ -288,8 +288,8 @@ const BUILTIN_RULES: BuiltinRule[] = [
       const payloadStr = decodeBase64Url(parts[1]);
       if (!headerStr || !payloadStr) return false;
       try {
-        const header = JSON.parse(headerStr);
-        const payload = JSON.parse(payloadStr);
+        const header: unknown = JSON.parse(headerStr);
+        const payload: unknown = JSON.parse(payloadStr);
         return Boolean(header && typeof header === 'object' && payload && typeof payload === 'object');
       } catch {
         return false;
@@ -580,7 +580,7 @@ function collectRawMatches(text: string, options: RedactOptions = {}): RawMatch[
  */
 export function detectSecrets(text: string, options: RedactOptions = {}): SecretFinding[] {
   const matches = collectRawMatches(text, options);
-  const categoryCounters: Record<string, number> = Object.create(null);
+  const categoryCounters = Object.create(null) as Record<string, number>;
   const valueToPlaceholder = new Map<string, string>();
 
   return matches.map((m) => {
@@ -630,7 +630,7 @@ export function redactText(text: string, options: RedactOptions = {}): Redaction
     };
   }
 
-  const categoryCounters: Record<string, number> = Object.create(null);
+  const categoryCounters = Object.create(null) as Record<string, number>;
   const valueToPlaceholder = new Map<string, string>();
   const restoreMap: Record<string, string> = {};
   const summaryByCategory: Record<string, number> = {};

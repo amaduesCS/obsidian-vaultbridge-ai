@@ -1,91 +1,62 @@
-# Obsidian VaultBridge AI — Community Plugin Submission & Monetization Guide
+# Obsidian VaultBridge AI — Community Directory Submission & Monetization Guide
 
 This playbook covers:
-1. Publishing **VaultBridge AI** (`id: "vaultbridge-ai"`) to the official **Obsidian Community Plugins** directory (`obsidianmd/obsidian-releases`).
+1. Publishing **VaultBridge AI** (`id: "vaultbridge-ai"`) to the official **Obsidian Community Directory** at [https://community.obsidian.md](https://community.obsidian.md).
 2. Monetizing the optional **Pro Tier** (`$29` / `¥99` one-time offline SHA-256 key) via **Afdian (爱发电)**, **面包多 (Mianbaoduo)**, and **Paddle** — with **zero EU DSA marketplace trader address exposure** and **zero Stripe requirement**.
 
----
-
-## Why Obsidian Community Plugins + External Offline Keys Win
-
-- **Free & High-WTP Knowledge Worker Audience**: Obsidian's Community Plugin directory has zero listing fees, zero revenue share, and no EU DSA public residential address disclosure.
-- **100% Compliant Freemium Model**: Obsidian allows plugins with a genuine free core and an optional paid upgrade (declared transparently via `fundingUrl` and settings). The Free Core delivers full local/coding-plan LLM chat, summarization, frontmatter structuring, secret redaction, and folder exclusion without any paywall.
-- **China + Global Direct Settlement**: Offline `VBPRO-XXXX-XXXXXXXX-XXXXXXXX` keys let you sell via **Afdian / 面包多** (¥99, Alipay/WeChat Pay straight to a CN personal bank card) and **Paddle** ($29, Merchant of Record handling global VAT/tax) with zero backend server cost.
+> **2026 Obsidian Submission Update**: As of May 2026, `obsidianmd/obsidian-releases` no longer accepts GitHub Pull Requests (`remove PR templates & validation actions`, May 15, 2026). It is now an automated hourly mirror of `https://community.obsidian.md/assets/community-plugins.json`. All new plugin submissions go directly through **[https://community.obsidian.md](https://community.obsidian.md)**.
 
 ---
 
-## Step 1: Build, Test, and Verify Release Artifacts
+## Step 1: Build, Lint (`eslint-plugin-obsidianmd`), Test, and Verify Release Artifacts
 
-Run the full verification suite locally before tagging:
+Run the full verification suite locally before publishing:
 
 ```bash
 npm run verify
 ```
 
-Confirm all four root release artifacts exist and match version `1.0.0`:
+This runs:
+- `npm run lint` — Official **`eslint-plugin-obsidianmd`** automated review rules (0 errors)
+- `npm run build` — Strict TypeScript check + `esbuild` production CJS bundle (`main.js`)
+- `npm run package` — Verifies `dist/obsidian-vaultbridge-ai-1.0.0.zip`
+- `node --check main.js` — Syntax check on compiled bundle
+- `npm test` — Full unit & live `127.0.0.1` MCP JSON-RPC integration suite
+
+Confirm all root release artifacts exist and match version `1.0.0`:
 - `manifest.json` (`"id": "vaultbridge-ai"`, `"version": "1.0.0"`, `"minAppVersion": "1.5.0"`, `"isDesktopOnly": true`)
 - `versions.json` (`{ "1.0.0": "1.5.0" }`)
 - `main.js` (bundled CJS compatible with Obsidian Desktop Electron)
 - `styles.css`
-- `dist/obsidian-vaultbridge-ai-1.0.0.zip` (archive for manual installers & GitHub Release attachment)
+- `LICENSE` (MIT) and `README.md` (with explicit Network & Pro Disclosures)
 
 ---
 
-## Step 2: Create the GitHub Release (Tag `1.0.0`!)
+## Step 2: Verify the GitHub Release (Exact Tag `1.0.0`, No Leading `v`)
 
-> **Important Obsidian Convention**: Obsidian's official plugin installer looks up release tags matching `manifest.json -> version` **verbatim without a leading `v`** (i.e., tag **`1.0.0`**, NOT `v1.0.0`!). If you also create `v1.0.0` for internal tracking, ensure the `1.0.0` tag exists for `obsidian-releases` review.
-
-Attach the following **4 individual files** to the GitHub Release:
+Obsidian's plugin installer looks up GitHub release tags matching `manifest.json -> version` **verbatim without a leading `v`** (tag **`1.0.0`**, NOT `v1.0.0`), with these individual binary assets uploaded directly to the release:
 1. `manifest.json`
 2. `main.js`
 3. `styles.css`
-4. `dist/obsidian-vaultbridge-ai-1.0.0.zip`
-
-Example using GitHub CLI (`gh`):
-
-```bash
-git tag -a 1.0.0 -m "VaultBridge AI 1.0.0"
-git push origin main --tags
-
-gh release create 1.0.0 \
-  manifest.json \
-  main.js \
-  styles.css \
-  dist/obsidian-vaultbridge-ai-1.0.0.zip \
-  --title "VaultBridge AI 1.0.0" \
-  --notes "Initial release: Local LLM (Ollama/LM Studio) & Coding Plans (GLM-5.4/DeepSeek), built-in secret redaction, frontmatter auto-structurer, and optional Pro 127.0.0.1 localhost MCP bridge."
-```
+4. `obsidian-vaultbridge-ai-1.0.0.zip` (optional convenience archive for manual installation)
 
 ---
 
-## Step 3: Submit PR to `obsidianmd/obsidian-releases`
+## Step 3: Submit via Official Obsidian Community Portal (`community.obsidian.md`)
 
-1. Fork [https://github.com/obsidianmd/obsidian-releases](https://github.com/obsidianmd/obsidian-releases).
-2. Edit **`community-plugins.json`** and append this entry at the **end of the array** (before the closing `]`):
-
-```json
-  {
-    "id": "vaultbridge-ai",
-    "name": "VaultBridge AI",
-    "author": "VaultBridge Labs",
-    "description": "Connect your vault to Ollama, LM Studio, GLM-5.4, and DeepSeek with built-in secret redaction and a localhost 127.0.0.1 MCP bridge for Cursor and Claude Desktop.",
-    "repo": "amaduesCS/obsidian-vaultbridge-ai"
-  }
-```
-
-3. Open a Pull Request titled **`Add plugin: VaultBridge AI`** using the official Obsidian plugin submission PR template.
-4. Automated Validation Bot Checklist (already satisfied by this repo):
-   - `id` does NOT contain `obsidian` or end with `-plugin` (`"vaultbridge-ai"`).
-   - `name` does NOT contain `Obsidian` (`"VaultBridge AI"`).
-   - `description` does NOT contain `Obsidian`, ends with `.`, and is under 250 characters.
-   - `isDesktopOnly: true` is declared because the localhost MCP bridge uses Node `http`/`fs`/`crypto`.
-   - `LICENSE` (MIT) and `README.md` exist at repo root.
-   - Release tag `1.0.0` attaches `manifest.json`, `main.js`, and `styles.css`.
-   - Zero telemetry, zero hidden network beacons, clean `onunload()` stopping the HTTP server.
+1. Open [https://community.obsidian.md](https://community.obsidian.md) and **Sign in** with your Obsidian account (`https://obsidian.md/account/`).
+2. In your Community profile sidebar, click **Connect** under **GitHub** to verify ownership of `Shah-Limon/obsidian-vaultbridge-ai`.
+3. Open **Plugins** in the sidebar and click **New plugin**.
+4. Enter the repository URL:
+   ```text
+   https://github.com/Shah-Limon/obsidian-vaultbridge-ai
+   ```
+5. Review and agree to the Obsidian Developer Policies and click **Submit**.
+6. Automated verification runs immediately against HEAD `manifest.json` + GitHub Release `1.0.0` + `eslint-plugin-obsidianmd` checks — once green, click **Publish**!
 
 ---
 
-## Step 4: Generate & Deliver Offline Pro License Keys (¥99 / $29)
+## Step 4: Generate & Deliver Offline Pro License Keys (`¥99` / `$29`)
 
 VaultBridge AI validates Pro keys **100% offline** via SHA-256 checksum (`src/license.ts`). No activation backend or database is needed.
 
@@ -102,7 +73,7 @@ for (let i = 1; i <= 200; i++) {
 
 > **Security**: Never commit generated customer key batches to git! Keep `/tmp/vaultbridge-pro-keys-batch.txt` outside the repo and upload directly to your storefront's auto-delivery vault.
 
-### Recommended Storefront Setup
+### Storefront Channels
 
 | Channel | Audience & Settlement | Pricing | Setup Steps |
 | :--- | :--- | :---: | :--- |
@@ -115,5 +86,5 @@ for (let i = 1; i <= 200; i++) {
 ## Step 5: Launch Channels & Positioning
 
 - **Obsidian Forum Showcase** (`forum.obsidian.md/c/share-showcase`) & **r/ObsidianMD**: Highlight *"100% offline Ollama/LM Studio + automatic secret redaction + strict 127.0.0.1 MCP server for Cursor & Claude Desktop"*.
-- **V2EX `/go/create` & `/go/obsidian` + 小红书 (Xiaohongshu)**: Highlight native **GLM-5.4 Coding Plan + DeepSeek** preset with automatic API-key redaction and one-time **¥99** offline Pro unlock (no monthly subscription).
-- **Cursor / MCP Directories**: List `obsidian-vaultbridge-ai` on MCP server showcases emphasizing folder allowlists, `.obsidian/` blocking, and secret redaction.
+- **V2EX `/go/create` & `/go/obsidian` + 小红书 (Xiaohongshu)**: Highlight local-first **Ollama / LM Studio / DeepSeek** support with automatic API-key redaction and one-time **¥99** offline Pro unlock (no monthly subscription).
+- **Cursor / MCP Directories**: List `obsidian-vaultbridge-ai` on MCP server showcases emphasizing folder allowlists, config-dir blocking, and secret redaction.

@@ -22,6 +22,8 @@ import {
   Notice,
   Plugin,
   TFile,
+  normalizePath,
+  requestUrl,
 } from 'obsidian';
 
 import {
@@ -122,9 +124,9 @@ class VaultBridgeChatModal extends Modal {
 
     const controls = contentEl.createDiv({ cls: 'vaultbridge-actions' });
     const askBtn = controls.createEl('button', { text: 'Ask LLM', cls: 'mod-cta' });
-    const summarizeBtn = controls.createEl('button', { text: 'Summarize Note + Links' });
-    const copyBtn = controls.createEl('button', { text: 'Copy Output' });
-    const insertBtn = controls.createEl('button', { text: 'Insert Callout into Note' });
+    const summarizeBtn = controls.createEl('button', { text: 'Summarize note + links' });
+    const copyBtn = controls.createEl('button', { text: 'Copy output' });
+    const insertBtn = controls.createEl('button', { text: 'Insert callout into note' });
     copyBtn.disabled = true;
     insertBtn.disabled = true;
 
@@ -182,22 +184,25 @@ class VaultBridgeChatModal extends Modal {
       );
     });
 
-    copyBtn.addEventListener('click', async () => {
+    copyBtn.addEventListener('click', () => {
       if (!lastResult) return;
-      await navigator.clipboard.writeText(lastResult.content);
-      new Notice('Copied VaultBridge AI output to clipboard.');
+      void navigator.clipboard.writeText(lastResult.content).then(() => {
+        new Notice('Copied VaultBridge AI output to clipboard.');
+      });
     });
 
-    insertBtn.addEventListener('click', async () => {
+    insertBtn.addEventListener('click', () => {
       if (!lastResult) return;
-      const calloutLines = lastResult.content
+      const resultSnapshot = lastResult;
+      const calloutLines = resultSnapshot.content
         .split('\n')
         .map((line) => `> ${line}`)
         .join('\n');
-      const block = `\n\n> [!summary] VaultBridge AI (${lastResult.model})\n${calloutLines}\n`;
-      await this.app.vault.append(this.activeFile, block);
-      new Notice(`Inserted VaultBridge summary into ${this.activeFile.basename}.`);
-      this.close();
+      const block = `\n\n> [!summary] VaultBridge AI (${resultSnapshot.model})\n${calloutLines}\n`;
+      void this.app.vault.append(this.activeFile, block).then(() => {
+        new Notice(`Inserted VaultBridge summary into ${this.activeFile.basename}.`);
+        this.close();
+      });
     });
   }
 
@@ -254,21 +259,22 @@ class ProUpgradeModal extends Modal {
       value: this.plugin.settings.proLicenseKey,
     });
     const activateBtn = inputRow.createEl('button', {
-      text: 'Activate Offline Key',
+      text: 'Activate offline key',
       cls: 'mod-cta',
     });
 
-    activateBtn.addEventListener('click', async () => {
+    activateBtn.addEventListener('click', () => {
       const result = validateProLicenseKey(input.value);
       if (!result.valid) {
         new Notice(`Invalid key: ${result.reason ?? 'Check key format.'}`);
         return;
       }
       this.plugin.settings.proLicenseKey = result.normalizedKey ?? input.value.trim().toUpperCase();
-      await this.plugin.saveSettings();
-      this.plugin.updateStatusBar();
-      new Notice(`VaultBridge AI Pro activated! (Edition ${result.edition})`);
-      this.close();
+      void this.plugin.saveSettings().then(() => {
+        this.plugin.updateStatusBar();
+        new Notice(`VaultBridge AI Pro activated! (Edition ${result.edition})`);
+        this.close();
+      });
     });
   }
 
@@ -315,7 +321,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
 
     this.addSettingTab(new VaultBridgeSettingTab(this.app, this));
 
-    this.addRibbonIcon('brain-circuit', 'VaultBridge AI Assistant', () => {
+    this.addRibbonIcon('brain-circuit', 'VaultBridge AI assistant', () => {
       void this.openAssistantForActiveNote();
     });
 
@@ -326,7 +332,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
     /* -------------------- Free Core Commands -------------------- */
     this.addCommand({
       id: 'open-assistant',
-      name: 'Open AI Chat over Active Note + Linked Notes',
+      name: 'Open AI chat over active note and linked notes',
       callback: () => {
         void this.openAssistantForActiveNote();
       },
@@ -334,7 +340,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
 
     this.addCommand({
       id: 'summarize-active-note',
-      name: 'Summarize Active Note + Linked Context (Insert Callout)',
+      name: 'Summarize active note and linked context',
       callback: () => {
         void this.summarizeActiveNoteCommand();
       },
@@ -342,7 +348,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
 
     this.addCommand({
       id: 'auto-tag-and-frontmatter',
-      name: 'Auto-Structure YAML Frontmatter & Tags for Active Note',
+      name: 'Auto-structure YAML frontmatter and tags for active note',
       callback: () => {
         void this.autoStructureFrontmatterCommand();
       },
@@ -350,7 +356,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
 
     this.addCommand({
       id: 'preview-secret-redaction',
-      name: 'Scan Active Note for Secrets (Offline Privacy Check)',
+      name: 'Scan active note for secrets',
       callback: () => {
         void this.scanActiveNoteForSecretsCommand();
       },
@@ -358,15 +364,15 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
 
     this.addCommand({
       id: 'toggle-zero-telemetry',
-      name: 'Toggle Zero-Telemetry Local-Only Privacy Mode',
+      name: 'Toggle zero-telemetry local-only privacy mode',
       callback: async () => {
         this.settings.zeroTelemetryMode = !this.settings.zeroTelemetryMode;
         await this.saveSettings();
         this.updateStatusBar();
         new Notice(
           this.settings.zeroTelemetryMode
-            ? 'Zero-Telemetry Local-Only Lock ENABLED (remote endpoints blocked).'
-            : 'Zero-Telemetry Local-Only Lock disabled (remote endpoints allowed with Secret Redaction).',
+            ? 'Zero-telemetry local-only lock enabled (remote endpoints blocked).'
+            : 'Zero-telemetry local-only lock disabled (remote endpoints allowed with secret redaction).',
         );
       },
     });
@@ -374,7 +380,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
     /* ----------------------- Pro Commands ----------------------- */
     this.addCommand({
       id: 'toggle-mcp-server',
-      name: 'Start / Stop Localhost 127.0.0.1 MCP Server (Pro)',
+      name: 'Start or stop localhost 127.0.0.1 MCP server (Pro)',
       callback: () => {
         if (this.isMcpRunning()) {
           void this.stopMcpServer();
@@ -386,7 +392,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
 
     this.addCommand({
       id: 'copy-mcp-config',
-      name: 'Copy Cursor / Claude Desktop MCP Config JSON (Pro)',
+      name: 'Copy Cursor / Claude Desktop MCP config JSON (Pro)',
       callback: async () => {
         if (!this.ensureProOrPrompt('Localhost 127.0.0.1 MCP Server Config')) return;
         const configs = buildMcpClientConfigs(this.settings.mcpPort, this.settings.mcpAuthToken);
@@ -397,7 +403,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
 
     this.addCommand({
       id: 'run-custom-prompt',
-      name: 'Run Custom Prompt Template on Active Note (Pro)',
+      name: 'Run custom prompt template on active note (Pro)',
       callback: () => {
         void this.runCustomPromptTemplateCommand();
       },
@@ -405,7 +411,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
 
     this.addCommand({
       id: 'export-semantic-index',
-      name: 'Export Semantic Vault Index JSON (Pro)',
+      name: 'Export semantic vault index JSON (Pro)',
       callback: () => {
         void this.exportSemanticIndexCommand();
       },
@@ -413,7 +419,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
 
     this.addCommand({
       id: 'batch-auto-link',
-      name: 'Batch Auto-Link Unlinked Note Mentions Across Vault (Pro)',
+      name: 'Batch auto-link unlinked note mentions across vault (Pro)',
       callback: () => {
         void this.batchAutoLinkVaultCommand();
       },
@@ -459,23 +465,42 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
     return {
       allowedFolders: this.settings.allowedFolders,
       excludedFolders: this.settings.excludedFolders,
+      configDir: this.app.vault.configDir,
     };
   }
 
   public createLlmClient(): VaultBridgeLlmClient {
-    return new VaultBridgeLlmClient({
-      provider: this.settings.provider,
-      endpointUrl: this.settings.endpointUrl,
-      model: this.settings.model,
-      apiKey: this.settings.apiKey,
-      temperature: this.settings.temperature,
-      maxTokens: this.settings.maxTokens,
-      zeroTelemetryMode: this.settings.zeroTelemetryMode,
-      redactSecretsBeforeSend: this.settings.redactSecretsBeforeSend,
-      redactLocalRequests: this.settings.redactLocalRequests,
-      redactPii: this.settings.redactPii,
-      licenseKey: this.settings.proLicenseKey,
-    });
+    return new VaultBridgeLlmClient(
+      {
+        provider: this.settings.provider,
+        endpointUrl: this.settings.endpointUrl,
+        model: this.settings.model,
+        apiKey: this.settings.apiKey,
+        temperature: this.settings.temperature,
+        maxTokens: this.settings.maxTokens,
+        zeroTelemetryMode: this.settings.zeroTelemetryMode,
+        redactSecretsBeforeSend: this.settings.redactSecretsBeforeSend,
+        redactLocalRequests: this.settings.redactLocalRequests,
+        redactPii: this.settings.redactPii,
+        licenseKey: this.settings.proLicenseKey,
+      },
+      async (input, init) => {
+        const rawHeaders = init?.headers as Record<string, string> | undefined;
+        const res = await requestUrl({
+          url: String(input),
+          method: init?.method ?? 'POST',
+          headers: rawHeaders,
+          body: typeof init?.body === 'string' ? init.body : undefined,
+          throw: false,
+        });
+        return {
+          ok: res.status >= 200 && res.status < 300,
+          status: res.status,
+          statusText: String(res.status),
+          text: () => Promise.resolve(res.text),
+        };
+      },
+    );
   }
 
   public isMcpRunning(): boolean {
@@ -550,7 +575,7 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
     this.settings.mcpEnabled = false;
     await this.saveSettings();
     this.updateStatusBar();
-    new Notice('VaultBridge MCP Server stopped.');
+    new Notice('VaultBridge MCP server stopped.');
   }
 
   public async restartMcpIfRunning(): Promise<void> {
@@ -714,10 +739,10 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     const selection = view?.editor?.getSelection() ?? '';
 
-    new PromptTemplatePickerModal(this.app, allTemplates, async (tpl) => {
+    new PromptTemplatePickerModal(this.app, allTemplates, (tpl) => {
       new Notice(`Running template "${tpl.name}"...`);
-      try {
-        const res = await this.createLlmClient().runPromptTemplate(
+      void this.createLlmClient()
+        .runPromptTemplate(
           tpl,
           {
             path: gathered.file.path,
@@ -726,12 +751,14 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
           },
           gathered.linked,
           selection,
-        );
-        await navigator.clipboard.writeText(res.content);
-        new Notice(`Template "${tpl.name}" complete — copied output to clipboard!`);
-      } catch (err) {
-        new Notice(`Template error: ${err instanceof Error ? err.message : String(err)}`);
-      }
+        )
+        .then(async (res) => {
+          await navigator.clipboard.writeText(res.content);
+          new Notice(`Template "${tpl.name}" complete — copied output to clipboard!`);
+        })
+        .catch((err: unknown) => {
+          new Notice(`Template error: ${err instanceof Error ? err.message : String(err)}`);
+        });
     }).open();
   }
 
@@ -752,20 +779,22 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
   private async exportSemanticIndexCommand(): Promise<void> {
     if (!this.ensureProOrPrompt('Semantic Vault Index JSON Export')) return;
 
-    const outPath = this.settings.semanticIndexOutputPath.trim() || 'vaultbridge-index.json';
+    const outPath = normalizePath(
+      this.settings.semanticIndexOutputPath.trim() || 'vaultbridge-index.json',
+    );
     const allowed = await this.collectAllowedVaultNotes();
     const index = buildSemanticIndex(allowed.map((item) => item.record));
     const jsonPayload = JSON.stringify(index, null, 2);
 
     const existing = this.app.vault.getAbstractFileByPath(outPath);
     if (existing instanceof TFile) {
-      await this.app.vault.modify(existing, jsonPayload);
+      await this.app.vault.process(existing, () => jsonPayload);
     } else {
       await this.app.vault.create(outPath, jsonPayload);
     }
 
     new Notice(
-      `Exported Semantic Index (${index.noteCount} notes, ${index.totalWords} words) -> ${outPath}`,
+      `Exported semantic index (${index.noteCount} notes, ${index.totalWords} words) -> ${outPath}`,
     );
   }
 
@@ -793,7 +822,10 @@ export default class VaultBridgePlugin extends Plugin implements VaultBridgeSett
     for (const { file, record } of allowed) {
       const result = applyAutoLinks(record.content, candidates, file.path);
       if (result.linksAdded > 0) {
-        await this.app.vault.modify(file, result.content);
+        await this.app.vault.process(file, (latest) => {
+          const applied = applyAutoLinks(latest, candidates, file.path);
+          return applied.content;
+        });
         modifiedNotes++;
         totalLinksAdded += result.linksAdded;
       }

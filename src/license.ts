@@ -15,7 +15,7 @@ export const LICENSE_REGEX = /^VBPRO-([A-Z0-9]{4})-([A-F0-9]{8})-([A-F0-9]{8})$/
 export const STOREFRONT_URLS = Object.freeze({
   afdian: 'https://afdian.com/a/vaultbridge',
   mianbaoduo: 'https://mbd.pub/o/vaultbridge',
-  global: 'https://github.com/amaduesCS/obsidian-vaultbridge-ai#pro-tier-offline-license',
+  global: 'https://github.com/Shah-Limon/obsidian-vaultbridge-ai#pro-tier-offline-license',
 });
 
 export type ProFeatureId = 'mcp_server' | 'batch_autolinker' | 'custom_prompts';

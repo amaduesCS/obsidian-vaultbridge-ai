@@ -112,27 +112,26 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
     containerEl.addClass('vaultbridge-settings');
 
     const license = validateProLicenseKey(this.host.settings.proLicenseKey);
-
-    containerEl.createEl('h2', { text: 'VaultBridge AI — Local LLM & 127.0.0.1 MCP Bridge' });
+    const configDir = this.app.vault.configDir;
 
     const banner = containerEl.createDiv({ cls: 'vaultbridge-tier-banner' });
     banner.createEl('strong', {
       text: license.valid
-        ? `Pro Unlocked (Edition ${license.edition}) — Offline Verified`
-        : 'Free Core Active — 100% Local-First & Zero Telemetry',
+        ? `Pro unlocked (Edition ${license.edition}) — offline verified`
+        : 'Free core active — 100% local-first & zero telemetry',
     });
     banner.createEl('p', {
       text: license.valid
-        ? 'Localhost 127.0.0.1 MCP Server, Batch Auto-Linker & Semantic Index JSON Export, and Custom Prompt Templates are unlocked.'
-        : 'Free Core includes Local/Remote LLM Chat & Summarizer, Frontmatter Auto-Structurer, Secret Redaction, and Folder Exclusions. Unlock Pro ($29 / ¥99 one-time offline key) for the 127.0.0.1 MCP Server, Batch Auto-Linker, and Custom Prompt Library.',
+        ? 'Localhost 127.0.0.1 MCP server, batch auto-linker & semantic index JSON export, and custom prompt templates are unlocked.'
+        : 'Free core includes local/remote LLM chat & summarizer, frontmatter auto-structurer, secret redaction, and folder exclusions. Unlock Pro ($29 / ¥99 one-time offline key) for the 127.0.0.1 MCP server, batch auto-linker, and custom prompt library.',
     });
 
     /* --------------------- Section 1: LLM Provider --------------------- */
-    containerEl.createEl('h3', { text: '1. LLM Provider & Coding Plan (Free Core)' });
+    new Setting(containerEl).setName('LLM provider').setHeading();
 
     new Setting(containerEl)
-      .setName('Provider Preset')
-      .setDesc('Choose Ollama or LM Studio for 100% offline local inference, or GLM-5.4 / DeepSeek / OpenAI-compatible APIs.')
+      .setName('Provider preset')
+      .setDesc('Choose Ollama or LM Studio for 100% offline local inference, or DeepSeek / OpenAI-compatible APIs.')
       .addDropdown((dd) => {
         for (const preset of Object.values(PROVIDER_PRESETS)) {
           dd.addOption(preset.id, preset.label);
@@ -146,7 +145,7 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
           this.host.settings.model = preset.defaultModel;
           if (!preset.isLocalDefault && this.host.settings.zeroTelemetryMode) {
             new Notice(
-              'Note: Zero-Telemetry Local-Only Lock is currently enabled. Disable it below to call remote APIs like GLM-5.4 or DeepSeek.',
+              'Note: Zero-Telemetry Local-Only Lock is currently enabled. Disable it below to call remote APIs like DeepSeek or OpenAI-compatible endpoints.',
             );
           }
           await this.host.saveSettings();
@@ -156,8 +155,8 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName('Chat Completions Endpoint URL')
-      .setDesc('OpenAI-compatible /v1/chat/completions URL (e.g. http://127.0.0.1:11434/v1/chat/completions or https://open.bigmodel.cn/api/paas/v4/chat/completions).')
+      .setName('Chat completions endpoint URL')
+      .setDesc('OpenAI-compatible /v1/chat/completions URL (e.g. http://127.0.0.1:11434/v1/chat/completions or https://api.deepseek.com/v1/chat/completions).')
       .addText((text) =>
         text
           .setPlaceholder(PROVIDER_PRESETS.ollama.endpointUrl)
@@ -170,8 +169,8 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Model Name')
-      .setDesc('Examples: qwen2.5:14b, llama3.2, glm-5.4, deepseek-chat, gpt-4o-mini.')
+      .setName('Model name')
+      .setDesc('Examples: qwen2.5:14b, llama3.2, deepseek-chat, gpt-4o-mini.')
       .addText((text) =>
         text
           .setPlaceholder('qwen2.5:14b')
@@ -184,7 +183,7 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('API Key (Optional for Ollama / LM Studio)')
+      .setName('API key (optional for Ollama / LM Studio)')
       .setDesc('Stored locally in your vault plugin data.json. Never logged or transmitted outside your configured provider.')
       .addText((text) => {
         text.inputEl.type = 'password';
@@ -198,13 +197,12 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName('Max Linked Notes Context')
+      .setName('Max linked notes context')
       .setDesc('Number of [[wikilinked]] notes attached when summarizing or chatting over the active note.')
       .addSlider((slider) =>
         slider
           .setLimits(0, 15, 1)
           .setValue(this.host.settings.maxLinkedNotes)
-          .setDynamicTooltip()
           .onChange(async (value) => {
             this.host.settings.maxLinkedNotes = value;
             await this.host.saveSettings();
@@ -212,11 +210,11 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     /* ---------------- Section 2: Privacy & Secret Shield ---------------- */
-    containerEl.createEl('h3', { text: '2. Zero-Telemetry Privacy, Secret Redaction & Folder Guard' });
+    new Setting(containerEl).setName('Privacy, secret redaction & folder guard').setHeading();
 
     new Setting(containerEl)
-      .setName('Zero-Telemetry Local-Only Lock')
-      .setDesc('Hard-block any outbound LLM call to non-loopback endpoints. Keep ON for air-gapped Ollama/LM Studio workflows; turn OFF to use GLM-5.4 / DeepSeek.')
+      .setName('Zero-telemetry local-only lock')
+      .setDesc('Hard-block any outbound LLM call to non-loopback endpoints. Keep on for air-gapped Ollama/LM Studio workflows; turn off to use DeepSeek or custom remote APIs.')
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.zeroTelemetryMode).onChange(async (value) => {
           this.host.settings.zeroTelemetryMode = value;
@@ -226,8 +224,8 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Auto-Redact Secrets Before Remote LLM Calls')
-      .setDesc('Automatically strips OpenAI, Zhipu GLM, Anthropic, GitHub, AWS, Stripe, JWT, PEM private keys & DB URIs before sending note text to remote endpoints.')
+      .setName('Auto-redact secrets before remote LLM calls')
+      .setDesc('Automatically strips OpenAI, Anthropic, GitHub, AWS, Stripe, JWT, PEM private keys & DB URIs before sending note text to remote endpoints.')
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.redactSecretsBeforeSend).onChange(async (value) => {
           this.host.settings.redactSecretsBeforeSend = value;
@@ -236,7 +234,7 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Also Redact PII (Emails, +86/Intl Phones, Private IPs)')
+      .setName('Also redact PII (emails, phone numbers, private IPs)')
       .setDesc('Optional stricter redaction mode for personal journals or client meeting notes.')
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.redactPii).onChange(async (value) => {
@@ -246,8 +244,8 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Allowed Folders Allowlist (Optional)')
-      .setDesc('One folder per line. When non-empty, ONLY notes inside these folders are accessible to AI context, Semantic Index, and the MCP bridge.')
+      .setName('Allowed folders allowlist (optional)')
+      .setDesc('One folder per line. When non-empty, only notes inside these folders are accessible to AI context, semantic index, and the MCP bridge.')
       .addTextArea((area) => {
         area
           .setPlaceholder('Projects\nKnowledge\nDaily')
@@ -261,8 +259,8 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName('Excluded Folders Denylist')
-      .setDesc('One folder per line. Always denied (denylist overrides allowlist). .obsidian/, .git/, and .trash/ are unconditionally blocked.')
+      .setName('Excluded folders denylist')
+      .setDesc(`One folder per line. Always denied (denylist overrides allowlist). ${configDir}/, .git/, and .trash/ are unconditionally blocked.`)
       .addTextArea((area) => {
         area
           .setPlaceholder('Private\nSecrets\nTemplates')
@@ -276,10 +274,10 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       });
 
     /* -------------- Section 3: Offline Pro License Key -------------- */
-    containerEl.createEl('h3', { text: '3. VaultBridge AI Pro — Offline License ($29 / ¥99 One-Time)' });
+    new Setting(containerEl).setName('Pro offline license ($29 / ¥99 one-time)').setHeading();
 
     new Setting(containerEl)
-      .setName('Offline Pro License Key')
+      .setName('Offline Pro license key')
       .setDesc(
         license.valid
           ? `Active Pro key (${license.edition}). Verified 100% offline via SHA-256 checksum.`
@@ -296,7 +294,7 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
           }),
       )
       .addButton((btn) =>
-        btn.setButtonText('Verify Offline').onClick(async () => {
+        btn.setButtonText('Verify offline').onClick(async () => {
           const check = validateProLicenseKey(this.host.settings.proLicenseKey);
           if (check.valid) {
             this.host.settings.proLicenseKey = check.normalizedKey ?? this.host.settings.proLicenseKey;
@@ -318,15 +316,15 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       const a2 = linksDiv.createEl('a', { text: '面包多 MBD (¥99)', href: STOREFRONT_URLS.mianbaoduo });
       a2.setAttr('target', '_blank');
       linksDiv.createSpan({ text: ' · ' });
-      const a3 = linksDiv.createEl('a', { text: 'Global Checkout ($29)', href: STOREFRONT_URLS.global });
+      const a3 = linksDiv.createEl('a', { text: 'Global checkout ($29)', href: STOREFRONT_URLS.global });
       a3.setAttr('target', '_blank');
     }
 
     /* -------------- Section 4: Localhost 127.0.0.1 MCP Bridge -------------- */
-    containerEl.createEl('h3', { text: '4. Localhost 127.0.0.1 MCP / JSON-RPC Vault Bridge (Pro)' });
+    new Setting(containerEl).setName('Localhost 127.0.0.1 MCP / JSON-RPC bridge (Pro)').setHeading();
 
     new Setting(containerEl)
-      .setName('MCP Server Status')
+      .setName('MCP server status')
       .setDesc(
         this.host.isMcpRunning()
           ? `Running strictly on http://127.0.0.1:${this.host.settings.mcpPort}/mcp`
@@ -334,7 +332,7 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       )
       .addButton((btn) =>
         btn
-          .setButtonText(this.host.isMcpRunning() ? 'Stop MCP Server' : 'Start MCP Server')
+          .setButtonText(this.host.isMcpRunning() ? 'Stop MCP server' : 'Start MCP server')
           .setCta()
           .onClick(async () => {
             if (this.host.isMcpRunning()) {
@@ -347,7 +345,7 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Auto-Start 127.0.0.1 MCP Bridge on Vault Open (Pro)')
+      .setName('Auto-start 127.0.0.1 MCP bridge on vault open (Pro)')
       .setDesc('Automatically start the localhost MCP server when Obsidian opens this vault.')
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.mcpAutoStart).onChange(async (value) => {
@@ -357,7 +355,7 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Localhost Port (Bound Strictly to 127.0.0.1)')
+      .setName('Localhost port (bound strictly to 127.0.0.1)')
       .setDesc('Default: 27124. Never exposed to 0.0.0.0 or LAN.')
       .addText((text) =>
         text
@@ -374,7 +372,7 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Daily Notes Folder for vault_append_daily')
+      .setName('Daily notes folder for vault_append_daily')
       .setDesc('Relative vault folder where MCP agents append YYYY-MM-DD.md daily entries.')
       .addText((text) =>
         text
@@ -388,7 +386,7 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Optional Local Bearer Auth Token')
+      .setName('Optional local bearer auth token')
       .setDesc('If set, Cursor / Claude Desktop / local scripts must pass Authorization: Bearer <token>.')
       .addText((text) => {
         text.inputEl.type = 'password';
@@ -403,8 +401,8 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName('Redact Secrets in MCP Tool Responses')
-      .setDesc('Recommended ON: strips API keys, private keys, and DB passwords before returning vault excerpts to external MCP agents.')
+      .setName('Redact secrets in MCP tool responses')
+      .setDesc('Recommended on: strips API keys, private keys, and DB passwords before returning vault excerpts to external MCP agents.')
       .addToggle((toggle) =>
         toggle.setValue(this.host.settings.mcpRedactSecrets).onChange(async (value) => {
           this.host.settings.mcpRedactSecrets = value;
@@ -418,27 +416,27 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       this.host.settings.mcpAuthToken,
     );
     new Setting(containerEl)
-      .setName('Copy Client MCP Config')
+      .setName('Copy client MCP config')
       .setDesc(`Endpoint: ${snippets.endpoint}`)
       .addButton((btn) =>
-        btn.setButtonText('Copy Cursor Config').onClick(async () => {
+        btn.setButtonText('Copy Cursor config').onClick(async () => {
           await navigator.clipboard.writeText(snippets.cursorJson);
           new Notice('Copied Cursor MCP JSON config to clipboard.');
         }),
       )
       .addButton((btn) =>
-        btn.setButtonText('Copy Claude Desktop Config').onClick(async () => {
+        btn.setButtonText('Copy Claude Desktop config').onClick(async () => {
           await navigator.clipboard.writeText(snippets.claudeDesktopJson);
           new Notice('Copied Claude Desktop MCP JSON config to clipboard.');
         }),
       );
 
     /* -------------- Section 5: Batch Auto-Linker & Templates -------------- */
-    containerEl.createEl('h3', { text: '5. Batch Semantic Index & Custom Prompt Templates (Pro)' });
+    new Setting(containerEl).setName('Batch semantic index & custom prompt templates (Pro)').setHeading();
 
     new Setting(containerEl)
-      .setName('Semantic Index Export Path')
-      .setDesc('Vault-relative JSON filename exported by "Export Semantic Vault Index JSON (Pro)".')
+      .setName('Semantic index export path')
+      .setDesc('Vault-relative JSON filename exported by "Export semantic vault index JSON (Pro)".')
       .addText((text) =>
         text
           .setPlaceholder('vaultbridge-index.json')
@@ -450,7 +448,7 @@ export class VaultBridgeSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('Custom Prompt Templates (JSON)')
+      .setName('Custom prompt templates (JSON)')
       .setDesc('Pro library of reusable templates supporting {{title}}, {{path}}, {{note}}, {{linked_notes}}, {{tags}}, {{date}}, and {{selection}}.')
       .addTextArea((area) => {
         area

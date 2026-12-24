@@ -1,7 +1,7 @@
 /**
  * Obsidian VaultBridge AI — Local & Coding-Plan LLM Client
  *
- * Supports Ollama, LM Studio, Zhipu GLM-5.4, DeepSeek, and OpenAI-compatible APIs.
+ * Supports Ollama, LM Studio, DeepSeek, and OpenAI-compatible APIs.
  * Enforces Zero-Telemetry Local-Only Lock and automatic Secret Redaction before remote calls.
  */
 
@@ -9,7 +9,7 @@ import { assertProLicense } from './license.ts';
 import { isLocalEndpoint, redactText, type RedactOptions, type RedactionResult } from './redactor.ts';
 import { deriveNoteTitle, extractTags } from './vault-ops.ts';
 
-export type LlmProviderId = 'ollama' | 'lmstudio' | 'glm' | 'deepseek' | 'openai-compatible';
+export type LlmProviderId = 'ollama' | 'lmstudio' | 'deepseek' | 'openai-compatible';
 
 export interface ProviderPreset {
   id: LlmProviderId;
@@ -39,15 +39,6 @@ export const PROVIDER_PRESETS: Record<LlmProviderId, ProviderPreset> = {
     requiresApiKey: false,
     isLocalDefault: true,
     notes: '100% local & offline via LM Studio Local Server.',
-  },
-  glm: {
-    id: 'glm',
-    label: 'Zhipu GLM-5.4 / Coding Plan',
-    endpointUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
-    defaultModel: 'glm-5.4',
-    requiresApiKey: true,
-    isLocalDefault: false,
-    notes: 'Zhipu BigModel API & Coding Plan (secret redaction active before egress).',
   },
   deepseek: {
     id: 'deepseek',
@@ -322,7 +313,9 @@ export class VaultBridgeLlmClient {
 
   constructor(config: LlmClientConfig, fetchFn?: FetchLike) {
     this.config = config;
-    this.fetchFn = fetchFn ?? ((input, init) => globalThis.fetch(input, init));
+    this.fetchFn =
+      fetchFn ??
+      (() => Promise.reject(new Error('HTTP transport (Obsidian requestUrl) is required for LLM requests.')));
   }
 
   public async chat(messages: ChatMessage[]): Promise<LlmChatResult> {
@@ -339,7 +332,10 @@ export class VaultBridgeLlmClient {
 
     const controller = new AbortController();
     const timeoutMs = this.config.timeoutMs ?? 60_000;
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer =
+      typeof window !== 'undefined'
+        ? window.setTimeout(() => controller.abort(), timeoutMs)
+        : null;
 
     try {
       const response = await this.fetchFn(prepared.endpointUrl, {
@@ -385,7 +381,9 @@ export class VaultBridgeLlmClient {
         usage: parsed.usage,
       };
     } finally {
-      clearTimeout(timer);
+      if (timer !== null && typeof window !== 'undefined') {
+        window.clearTimeout(timer);
+      }
     }
   }
 

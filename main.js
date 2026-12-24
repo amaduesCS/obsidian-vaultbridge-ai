@@ -1,7 +1,7 @@
 /*
  * Obsidian VaultBridge AI v1.0.0
  * Bundled CommonJS release artifact for Obsidian Desktop (Electron).
- * Source: https://github.com/amaduesCS/obsidian-vaultbridge-ai
+ * Source: https://github.com/Shah-Limon/obsidian-vaultbridge-ai
  */
 "use strict";
 var __create = Object.create;
@@ -48,7 +48,7 @@ var LICENSE_REGEX = /^VBPRO-([A-Z0-9]{4})-([A-F0-9]{8})-([A-F0-9]{8})$/;
 var STOREFRONT_URLS = Object.freeze({
   afdian: "https://afdian.com/a/vaultbridge",
   mianbaoduo: "https://mbd.pub/o/vaultbridge",
-  global: "https://github.com/amaduesCS/obsidian-vaultbridge-ai#pro-tier-offline-license"
+  global: "https://github.com/Shah-Limon/obsidian-vaultbridge-ai#pro-tier-offline-license"
 });
 var ProLicenseRequiredError = class extends Error {
   code = "PRO_LICENSE_REQUIRED";
@@ -299,11 +299,11 @@ var BUILTIN_RULES = [
     }
   },
   {
-    id: "zhipu_glm_key",
-    name: "Zhipu GLM API Key",
+    id: "composite_hex_api_key",
+    name: "Composite Hex API Key",
     severity: "Critical",
     regex: /(?<![0-9a-fA-F])([0-9a-f]{32}\.[A-Za-z0-9]{12,24})(?![A-Za-z0-9_])/g,
-    classify: () => "ZHIPU_GLM_KEY",
+    classify: () => "COMPOSITE_API_KEY",
     validate(match) {
       const [idPart, secretPart] = match.split(".");
       if (!idPart || !secretPart) return false;
@@ -723,7 +723,6 @@ function isLocalEndpoint(endpointUrl) {
 var import_fs = __toESM(require("fs"));
 var import_path = __toESM(require("path"));
 var ALWAYS_BLOCKED_SEGMENTS = Object.freeze([
-  ".obsidian",
   ".git",
   ".trash",
   ".ds_store",
@@ -770,9 +769,10 @@ function checkVaultRelativePath(rawPath, policy) {
   if (rawSegments.length === 0) {
     return { allowed: false, reason: "Path resolves to empty vault root." };
   }
+  const customConfigDir = policy.configDir ? normalizeFolderEntry(policy.configDir).toLowerCase() : "";
   for (const seg of rawSegments) {
     const lower = seg.toLowerCase();
-    if (ALWAYS_BLOCKED_SEGMENTS.includes(lower)) {
+    if (ALWAYS_BLOCKED_SEGMENTS.includes(lower) || customConfigDir && lower === customConfigDir) {
       return { allowed: false, reason: `System directory "${seg}" is always blocked.` };
     }
     if (seg.startsWith(".")) {
@@ -1277,12 +1277,12 @@ ${parsed.rawFrontmatter}
       const matchedText = match[1];
       const replacement = matchedText.toLowerCase() === targetBasename.toLowerCase() ? `[[${targetBasename}]]` : `[[${targetBasename}|${matchedText}]]`;
       const idx = tokens.push(replacement) - 1;
-      masked = masked.slice(0, match.index) + `\0VBTOK_${idx}\0` + masked.slice(match.index + matchedText.length);
+      masked = masked.slice(0, match.index) + `\uE000VBTOK_${idx}\uE000` + masked.slice(match.index + matchedText.length);
       alreadyLinked.add(targetKey);
       appliedSet.add(targetBasename);
       linksAdded++;
     }
-    return masked.replace(/\u0000VBTOK_(\d+)\u0000/g, (_, idxStr) => tokens[Number(idxStr)] ?? "");
+    return masked.replace(/\uE000VBTOK_(\d+)\uE000/g, (_, idxStr) => tokens[Number(idxStr)] ?? "");
   });
   return {
     content: fmPrefix + processedLines.join("\n"),
@@ -1310,15 +1310,6 @@ var PROVIDER_PRESETS = {
     requiresApiKey: false,
     isLocalDefault: true,
     notes: "100% local & offline via LM Studio Local Server."
-  },
-  glm: {
-    id: "glm",
-    label: "Zhipu GLM-5.4 / Coding Plan",
-    endpointUrl: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
-    defaultModel: "glm-5.4",
-    requiresApiKey: true,
-    isLocalDefault: false,
-    notes: "Zhipu BigModel API & Coding Plan (secret redaction active before egress)."
   },
   deepseek: {
     id: "deepseek",
@@ -1456,7 +1447,7 @@ var VaultBridgeLlmClient = class {
   fetchFn;
   constructor(config, fetchFn) {
     this.config = config;
-    this.fetchFn = fetchFn ?? ((input, init) => globalThis.fetch(input, init));
+    this.fetchFn = fetchFn ?? (() => Promise.reject(new Error("HTTP transport (Obsidian requestUrl) is required for LLM requests.")));
   }
   async chat(messages) {
     const prepared = prepareMessagesForLlm(messages, this.config);
@@ -1470,7 +1461,7 @@ var VaultBridgeLlmClient = class {
     }
     const controller = new AbortController();
     const timeoutMs = this.config.timeoutMs ?? 6e4;
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = typeof window !== "undefined" ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       const response = await this.fetchFn(prepared.endpointUrl, {
         method: "POST",
@@ -1502,7 +1493,9 @@ var VaultBridgeLlmClient = class {
         usage: parsed.usage
       };
     } finally {
-      clearTimeout(timer);
+      if (timer !== null && typeof window !== "undefined") {
+        window.clearTimeout(timer);
+      }
     }
   }
   async summarizeActiveNote(activeNote, linkedNotes = []) {
@@ -2359,16 +2352,16 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
     containerEl.empty();
     containerEl.addClass("vaultbridge-settings");
     const license = validateProLicenseKey(this.host.settings.proLicenseKey);
-    containerEl.createEl("h2", { text: "VaultBridge AI \u2014 Local LLM & 127.0.0.1 MCP Bridge" });
+    const configDir = this.app.vault.configDir;
     const banner = containerEl.createDiv({ cls: "vaultbridge-tier-banner" });
     banner.createEl("strong", {
-      text: license.valid ? `Pro Unlocked (Edition ${license.edition}) \u2014 Offline Verified` : "Free Core Active \u2014 100% Local-First & Zero Telemetry"
+      text: license.valid ? `Pro unlocked (Edition ${license.edition}) \u2014 offline verified` : "Free core active \u2014 100% local-first & zero telemetry"
     });
     banner.createEl("p", {
-      text: license.valid ? "Localhost 127.0.0.1 MCP Server, Batch Auto-Linker & Semantic Index JSON Export, and Custom Prompt Templates are unlocked." : "Free Core includes Local/Remote LLM Chat & Summarizer, Frontmatter Auto-Structurer, Secret Redaction, and Folder Exclusions. Unlock Pro ($29 / \xA599 one-time offline key) for the 127.0.0.1 MCP Server, Batch Auto-Linker, and Custom Prompt Library."
+      text: license.valid ? "Localhost 127.0.0.1 MCP server, batch auto-linker & semantic index JSON export, and custom prompt templates are unlocked." : "Free core includes local/remote LLM chat & summarizer, frontmatter auto-structurer, secret redaction, and folder exclusions. Unlock Pro ($29 / \xA599 one-time offline key) for the 127.0.0.1 MCP server, batch auto-linker, and custom prompt library."
     });
-    containerEl.createEl("h3", { text: "1. LLM Provider & Coding Plan (Free Core)" });
-    new import_obsidian.Setting(containerEl).setName("Provider Preset").setDesc("Choose Ollama or LM Studio for 100% offline local inference, or GLM-5.4 / DeepSeek / OpenAI-compatible APIs.").addDropdown((dd) => {
+    new import_obsidian.Setting(containerEl).setName("LLM provider").setHeading();
+    new import_obsidian.Setting(containerEl).setName("Provider preset").setDesc("Choose Ollama or LM Studio for 100% offline local inference, or DeepSeek / OpenAI-compatible APIs.").addDropdown((dd) => {
       for (const preset of Object.values(PROVIDER_PRESETS)) {
         dd.addOption(preset.id, preset.label);
       }
@@ -2381,7 +2374,7 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
         this.host.settings.model = preset.defaultModel;
         if (!preset.isLocalDefault && this.host.settings.zeroTelemetryMode) {
           new import_obsidian.Notice(
-            "Note: Zero-Telemetry Local-Only Lock is currently enabled. Disable it below to call remote APIs like GLM-5.4 or DeepSeek."
+            "Note: Zero-Telemetry Local-Only Lock is currently enabled. Disable it below to call remote APIs like DeepSeek or OpenAI-compatible endpoints."
           );
         }
         await this.host.saveSettings();
@@ -2389,54 +2382,54 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
         this.display();
       });
     });
-    new import_obsidian.Setting(containerEl).setName("Chat Completions Endpoint URL").setDesc("OpenAI-compatible /v1/chat/completions URL (e.g. http://127.0.0.1:11434/v1/chat/completions or https://open.bigmodel.cn/api/paas/v4/chat/completions).").addText(
+    new import_obsidian.Setting(containerEl).setName("Chat completions endpoint URL").setDesc("OpenAI-compatible /v1/chat/completions URL (e.g. http://127.0.0.1:11434/v1/chat/completions or https://api.deepseek.com/v1/chat/completions).").addText(
       (text) => text.setPlaceholder(PROVIDER_PRESETS.ollama.endpointUrl).setValue(this.host.settings.endpointUrl).onChange(async (value) => {
         this.host.settings.endpointUrl = value.trim();
         await this.host.saveSettings();
         this.host.updateStatusBar();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Model Name").setDesc("Examples: qwen2.5:14b, llama3.2, glm-5.4, deepseek-chat, gpt-4o-mini.").addText(
+    new import_obsidian.Setting(containerEl).setName("Model name").setDesc("Examples: qwen2.5:14b, llama3.2, deepseek-chat, gpt-4o-mini.").addText(
       (text) => text.setPlaceholder("qwen2.5:14b").setValue(this.host.settings.model).onChange(async (value) => {
         this.host.settings.model = value.trim();
         await this.host.saveSettings();
         this.host.updateStatusBar();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("API Key (Optional for Ollama / LM Studio)").setDesc("Stored locally in your vault plugin data.json. Never logged or transmitted outside your configured provider.").addText((text) => {
+    new import_obsidian.Setting(containerEl).setName("API key (optional for Ollama / LM Studio)").setDesc("Stored locally in your vault plugin data.json. Never logged or transmitted outside your configured provider.").addText((text) => {
       text.inputEl.type = "password";
       text.setPlaceholder("Leave blank for local Ollama / LM Studio").setValue(this.host.settings.apiKey).onChange(async (value) => {
         this.host.settings.apiKey = value.trim();
         await this.host.saveSettings();
       });
     });
-    new import_obsidian.Setting(containerEl).setName("Max Linked Notes Context").setDesc("Number of [[wikilinked]] notes attached when summarizing or chatting over the active note.").addSlider(
-      (slider) => slider.setLimits(0, 15, 1).setValue(this.host.settings.maxLinkedNotes).setDynamicTooltip().onChange(async (value) => {
+    new import_obsidian.Setting(containerEl).setName("Max linked notes context").setDesc("Number of [[wikilinked]] notes attached when summarizing or chatting over the active note.").addSlider(
+      (slider) => slider.setLimits(0, 15, 1).setValue(this.host.settings.maxLinkedNotes).onChange(async (value) => {
         this.host.settings.maxLinkedNotes = value;
         await this.host.saveSettings();
       })
     );
-    containerEl.createEl("h3", { text: "2. Zero-Telemetry Privacy, Secret Redaction & Folder Guard" });
-    new import_obsidian.Setting(containerEl).setName("Zero-Telemetry Local-Only Lock").setDesc("Hard-block any outbound LLM call to non-loopback endpoints. Keep ON for air-gapped Ollama/LM Studio workflows; turn OFF to use GLM-5.4 / DeepSeek.").addToggle(
+    new import_obsidian.Setting(containerEl).setName("Privacy, secret redaction & folder guard").setHeading();
+    new import_obsidian.Setting(containerEl).setName("Zero-telemetry local-only lock").setDesc("Hard-block any outbound LLM call to non-loopback endpoints. Keep on for air-gapped Ollama/LM Studio workflows; turn off to use DeepSeek or custom remote APIs.").addToggle(
       (toggle) => toggle.setValue(this.host.settings.zeroTelemetryMode).onChange(async (value) => {
         this.host.settings.zeroTelemetryMode = value;
         await this.host.saveSettings();
         this.host.updateStatusBar();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Auto-Redact Secrets Before Remote LLM Calls").setDesc("Automatically strips OpenAI, Zhipu GLM, Anthropic, GitHub, AWS, Stripe, JWT, PEM private keys & DB URIs before sending note text to remote endpoints.").addToggle(
+    new import_obsidian.Setting(containerEl).setName("Auto-redact secrets before remote LLM calls").setDesc("Automatically strips OpenAI, Anthropic, GitHub, AWS, Stripe, JWT, PEM private keys & DB URIs before sending note text to remote endpoints.").addToggle(
       (toggle) => toggle.setValue(this.host.settings.redactSecretsBeforeSend).onChange(async (value) => {
         this.host.settings.redactSecretsBeforeSend = value;
         await this.host.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Also Redact PII (Emails, +86/Intl Phones, Private IPs)").setDesc("Optional stricter redaction mode for personal journals or client meeting notes.").addToggle(
+    new import_obsidian.Setting(containerEl).setName("Also redact PII (emails, phone numbers, private IPs)").setDesc("Optional stricter redaction mode for personal journals or client meeting notes.").addToggle(
       (toggle) => toggle.setValue(this.host.settings.redactPii).onChange(async (value) => {
         this.host.settings.redactPii = value;
         await this.host.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Allowed Folders Allowlist (Optional)").setDesc("One folder per line. When non-empty, ONLY notes inside these folders are accessible to AI context, Semantic Index, and the MCP bridge.").addTextArea((area) => {
+    new import_obsidian.Setting(containerEl).setName("Allowed folders allowlist (optional)").setDesc("One folder per line. When non-empty, only notes inside these folders are accessible to AI context, semantic index, and the MCP bridge.").addTextArea((area) => {
       area.setPlaceholder("Projects\nKnowledge\nDaily").setValue(this.host.settings.allowedFolders.join("\n")).onChange(async (value) => {
         this.host.settings.allowedFolders = parseFolderLines(value);
         await this.host.saveSettings();
@@ -2444,7 +2437,7 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
       });
       area.inputEl.rows = 3;
     });
-    new import_obsidian.Setting(containerEl).setName("Excluded Folders Denylist").setDesc("One folder per line. Always denied (denylist overrides allowlist). .obsidian/, .git/, and .trash/ are unconditionally blocked.").addTextArea((area) => {
+    new import_obsidian.Setting(containerEl).setName("Excluded folders denylist").setDesc(`One folder per line. Always denied (denylist overrides allowlist). ${configDir}/, .git/, and .trash/ are unconditionally blocked.`).addTextArea((area) => {
       area.setPlaceholder("Private\nSecrets\nTemplates").setValue(this.host.settings.excludedFolders.join("\n")).onChange(async (value) => {
         this.host.settings.excludedFolders = parseFolderLines(value);
         await this.host.saveSettings();
@@ -2452,8 +2445,8 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
       });
       area.inputEl.rows = 3;
     });
-    containerEl.createEl("h3", { text: "3. VaultBridge AI Pro \u2014 Offline License ($29 / \xA599 One-Time)" });
-    new import_obsidian.Setting(containerEl).setName("Offline Pro License Key").setDesc(
+    new import_obsidian.Setting(containerEl).setName("Pro offline license ($29 / \xA599 one-time)").setHeading();
+    new import_obsidian.Setting(containerEl).setName("Offline Pro license key").setDesc(
       license.valid ? `Active Pro key (${license.edition}). Verified 100% offline via SHA-256 checksum.` : "Enter your VBPRO-XXXX-XXXXXXXX-XXXXXXXX key (zero license server, 100% offline verification)."
     ).addText(
       (text) => text.setPlaceholder("VBPRO-2026-XXXXXXXX-XXXXXXXX").setValue(this.host.settings.proLicenseKey).onChange(async (value) => {
@@ -2462,7 +2455,7 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
         this.host.updateStatusBar();
       })
     ).addButton(
-      (btn) => btn.setButtonText("Verify Offline").onClick(async () => {
+      (btn) => btn.setButtonText("Verify offline").onClick(async () => {
         const check = validateProLicenseKey(this.host.settings.proLicenseKey);
         if (check.valid) {
           this.host.settings.proLicenseKey = check.normalizedKey ?? this.host.settings.proLicenseKey;
@@ -2483,14 +2476,14 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
       const a2 = linksDiv.createEl("a", { text: "\u9762\u5305\u591A MBD (\xA599)", href: STOREFRONT_URLS.mianbaoduo });
       a2.setAttr("target", "_blank");
       linksDiv.createSpan({ text: " \xB7 " });
-      const a3 = linksDiv.createEl("a", { text: "Global Checkout ($29)", href: STOREFRONT_URLS.global });
+      const a3 = linksDiv.createEl("a", { text: "Global checkout ($29)", href: STOREFRONT_URLS.global });
       a3.setAttr("target", "_blank");
     }
-    containerEl.createEl("h3", { text: "4. Localhost 127.0.0.1 MCP / JSON-RPC Vault Bridge (Pro)" });
-    new import_obsidian.Setting(containerEl).setName("MCP Server Status").setDesc(
+    new import_obsidian.Setting(containerEl).setName("Localhost 127.0.0.1 MCP / JSON-RPC bridge (Pro)").setHeading();
+    new import_obsidian.Setting(containerEl).setName("MCP server status").setDesc(
       this.host.isMcpRunning() ? `Running strictly on http://127.0.0.1:${this.host.settings.mcpPort}/mcp` : "Stopped. Exposes vault_search, vault_read_note, vault_append_daily, and vault_backlinks exclusively on 127.0.0.1."
     ).addButton(
-      (btn) => btn.setButtonText(this.host.isMcpRunning() ? "Stop MCP Server" : "Start MCP Server").setCta().onClick(async () => {
+      (btn) => btn.setButtonText(this.host.isMcpRunning() ? "Stop MCP server" : "Start MCP server").setCta().onClick(async () => {
         if (this.host.isMcpRunning()) {
           await this.host.stopMcpServer();
         } else {
@@ -2499,13 +2492,13 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
         this.display();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Auto-Start 127.0.0.1 MCP Bridge on Vault Open (Pro)").setDesc("Automatically start the localhost MCP server when Obsidian opens this vault.").addToggle(
+    new import_obsidian.Setting(containerEl).setName("Auto-start 127.0.0.1 MCP bridge on vault open (Pro)").setDesc("Automatically start the localhost MCP server when Obsidian opens this vault.").addToggle(
       (toggle) => toggle.setValue(this.host.settings.mcpAutoStart).onChange(async (value) => {
         this.host.settings.mcpAutoStart = value;
         await this.host.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Localhost Port (Bound Strictly to 127.0.0.1)").setDesc("Default: 27124. Never exposed to 0.0.0.0 or LAN.").addText(
+    new import_obsidian.Setting(containerEl).setName("Localhost port (bound strictly to 127.0.0.1)").setDesc("Default: 27124. Never exposed to 0.0.0.0 or LAN.").addText(
       (text) => text.setPlaceholder(String(DEFAULT_MCP_PORT)).setValue(String(this.host.settings.mcpPort)).onChange(async (value) => {
         const parsed = Number.parseInt(value, 10);
         if (!Number.isNaN(parsed) && parsed >= 1024 && parsed <= 65535) {
@@ -2515,14 +2508,14 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
         }
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Daily Notes Folder for vault_append_daily").setDesc("Relative vault folder where MCP agents append YYYY-MM-DD.md daily entries.").addText(
+    new import_obsidian.Setting(containerEl).setName("Daily notes folder for vault_append_daily").setDesc("Relative vault folder where MCP agents append YYYY-MM-DD.md daily entries.").addText(
       (text) => text.setPlaceholder("Daily").setValue(this.host.settings.mcpDailyNotesFolder).onChange(async (value) => {
         this.host.settings.mcpDailyNotesFolder = value.trim() || "Daily";
         await this.host.saveSettings();
         await this.host.restartMcpIfRunning();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Optional Local Bearer Auth Token").setDesc("If set, Cursor / Claude Desktop / local scripts must pass Authorization: Bearer <token>.").addText((text) => {
+    new import_obsidian.Setting(containerEl).setName("Optional local bearer auth token").setDesc("If set, Cursor / Claude Desktop / local scripts must pass Authorization: Bearer <token>.").addText((text) => {
       text.inputEl.type = "password";
       text.setPlaceholder("Optional shared secret for local clients").setValue(this.host.settings.mcpAuthToken).onChange(async (value) => {
         this.host.settings.mcpAuthToken = value.trim();
@@ -2530,7 +2523,7 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
         await this.host.restartMcpIfRunning();
       });
     });
-    new import_obsidian.Setting(containerEl).setName("Redact Secrets in MCP Tool Responses").setDesc("Recommended ON: strips API keys, private keys, and DB passwords before returning vault excerpts to external MCP agents.").addToggle(
+    new import_obsidian.Setting(containerEl).setName("Redact secrets in MCP tool responses").setDesc("Recommended on: strips API keys, private keys, and DB passwords before returning vault excerpts to external MCP agents.").addToggle(
       (toggle) => toggle.setValue(this.host.settings.mcpRedactSecrets).onChange(async (value) => {
         this.host.settings.mcpRedactSecrets = value;
         await this.host.saveSettings();
@@ -2541,25 +2534,25 @@ var VaultBridgeSettingTab = class extends import_obsidian.PluginSettingTab {
       this.host.settings.mcpPort,
       this.host.settings.mcpAuthToken
     );
-    new import_obsidian.Setting(containerEl).setName("Copy Client MCP Config").setDesc(`Endpoint: ${snippets.endpoint}`).addButton(
-      (btn) => btn.setButtonText("Copy Cursor Config").onClick(async () => {
+    new import_obsidian.Setting(containerEl).setName("Copy client MCP config").setDesc(`Endpoint: ${snippets.endpoint}`).addButton(
+      (btn) => btn.setButtonText("Copy Cursor config").onClick(async () => {
         await navigator.clipboard.writeText(snippets.cursorJson);
         new import_obsidian.Notice("Copied Cursor MCP JSON config to clipboard.");
       })
     ).addButton(
-      (btn) => btn.setButtonText("Copy Claude Desktop Config").onClick(async () => {
+      (btn) => btn.setButtonText("Copy Claude Desktop config").onClick(async () => {
         await navigator.clipboard.writeText(snippets.claudeDesktopJson);
         new import_obsidian.Notice("Copied Claude Desktop MCP JSON config to clipboard.");
       })
     );
-    containerEl.createEl("h3", { text: "5. Batch Semantic Index & Custom Prompt Templates (Pro)" });
-    new import_obsidian.Setting(containerEl).setName("Semantic Index Export Path").setDesc('Vault-relative JSON filename exported by "Export Semantic Vault Index JSON (Pro)".').addText(
+    new import_obsidian.Setting(containerEl).setName("Batch semantic index & custom prompt templates (Pro)").setHeading();
+    new import_obsidian.Setting(containerEl).setName("Semantic index export path").setDesc('Vault-relative JSON filename exported by "Export semantic vault index JSON (Pro)".').addText(
       (text) => text.setPlaceholder("vaultbridge-index.json").setValue(this.host.settings.semanticIndexOutputPath).onChange(async (value) => {
         this.host.settings.semanticIndexOutputPath = value.trim() || "vaultbridge-index.json";
         await this.host.saveSettings();
       })
     );
-    new import_obsidian.Setting(containerEl).setName("Custom Prompt Templates (JSON)").setDesc("Pro library of reusable templates supporting {{title}}, {{path}}, {{note}}, {{linked_notes}}, {{tags}}, {{date}}, and {{selection}}.").addTextArea((area) => {
+    new import_obsidian.Setting(containerEl).setName("Custom prompt templates (JSON)").setDesc("Pro library of reusable templates supporting {{title}}, {{path}}, {{note}}, {{linked_notes}}, {{tags}}, {{date}}, and {{selection}}.").addTextArea((area) => {
       area.setValue(JSON.stringify(this.host.settings.customPromptTemplates, null, 2)).onChange(async (value) => {
         try {
           const parsed = JSON.parse(value);
@@ -2624,9 +2617,9 @@ var VaultBridgeChatModal = class extends import_obsidian2.Modal {
     });
     const controls = contentEl.createDiv({ cls: "vaultbridge-actions" });
     const askBtn = controls.createEl("button", { text: "Ask LLM", cls: "mod-cta" });
-    const summarizeBtn = controls.createEl("button", { text: "Summarize Note + Links" });
-    const copyBtn = controls.createEl("button", { text: "Copy Output" });
-    const insertBtn = controls.createEl("button", { text: "Insert Callout into Note" });
+    const summarizeBtn = controls.createEl("button", { text: "Summarize note + links" });
+    const copyBtn = controls.createEl("button", { text: "Copy output" });
+    const insertBtn = controls.createEl("button", { text: "Insert callout into note" });
     copyBtn.disabled = true;
     insertBtn.disabled = true;
     const statusEl = contentEl.createDiv({ cls: "vaultbridge-status-text" });
@@ -2675,22 +2668,25 @@ var VaultBridgeChatModal = class extends import_obsidian2.Modal {
         () => this.plugin.createLlmClient().summarizeActiveNote(activeCtx, this.linkedNotes)
       );
     });
-    copyBtn.addEventListener("click", async () => {
+    copyBtn.addEventListener("click", () => {
       if (!lastResult) return;
-      await navigator.clipboard.writeText(lastResult.content);
-      new import_obsidian2.Notice("Copied VaultBridge AI output to clipboard.");
+      void navigator.clipboard.writeText(lastResult.content).then(() => {
+        new import_obsidian2.Notice("Copied VaultBridge AI output to clipboard.");
+      });
     });
-    insertBtn.addEventListener("click", async () => {
+    insertBtn.addEventListener("click", () => {
       if (!lastResult) return;
-      const calloutLines = lastResult.content.split("\n").map((line) => `> ${line}`).join("\n");
+      const resultSnapshot = lastResult;
+      const calloutLines = resultSnapshot.content.split("\n").map((line) => `> ${line}`).join("\n");
       const block = `
 
-> [!summary] VaultBridge AI (${lastResult.model})
+> [!summary] VaultBridge AI (${resultSnapshot.model})
 ${calloutLines}
 `;
-      await this.app.vault.append(this.activeFile, block);
-      new import_obsidian2.Notice(`Inserted VaultBridge summary into ${this.activeFile.basename}.`);
-      this.close();
+      void this.app.vault.append(this.activeFile, block).then(() => {
+        new import_obsidian2.Notice(`Inserted VaultBridge summary into ${this.activeFile.basename}.`);
+        this.close();
+      });
     });
   }
   onClose() {
@@ -2739,20 +2735,21 @@ var ProUpgradeModal = class extends import_obsidian2.Modal {
       value: this.plugin.settings.proLicenseKey
     });
     const activateBtn = inputRow.createEl("button", {
-      text: "Activate Offline Key",
+      text: "Activate offline key",
       cls: "mod-cta"
     });
-    activateBtn.addEventListener("click", async () => {
+    activateBtn.addEventListener("click", () => {
       const result = validateProLicenseKey(input.value);
       if (!result.valid) {
         new import_obsidian2.Notice(`Invalid key: ${result.reason ?? "Check key format."}`);
         return;
       }
       this.plugin.settings.proLicenseKey = result.normalizedKey ?? input.value.trim().toUpperCase();
-      await this.plugin.saveSettings();
-      this.plugin.updateStatusBar();
-      new import_obsidian2.Notice(`VaultBridge AI Pro activated! (Edition ${result.edition})`);
-      this.close();
+      void this.plugin.saveSettings().then(() => {
+        this.plugin.updateStatusBar();
+        new import_obsidian2.Notice(`VaultBridge AI Pro activated! (Edition ${result.edition})`);
+        this.close();
+      });
     });
   }
   onClose() {
@@ -2785,7 +2782,7 @@ var VaultBridgePlugin = class extends import_obsidian2.Plugin {
   async onload() {
     await this.loadSettings();
     this.addSettingTab(new VaultBridgeSettingTab(this.app, this));
-    this.addRibbonIcon("brain-circuit", "VaultBridge AI Assistant", () => {
+    this.addRibbonIcon("brain-circuit", "VaultBridge AI assistant", () => {
       void this.openAssistantForActiveNote();
     });
     this.statusBarEl = this.addStatusBarItem();
@@ -2793,47 +2790,47 @@ var VaultBridgePlugin = class extends import_obsidian2.Plugin {
     this.updateStatusBar();
     this.addCommand({
       id: "open-assistant",
-      name: "Open AI Chat over Active Note + Linked Notes",
+      name: "Open AI chat over active note and linked notes",
       callback: () => {
         void this.openAssistantForActiveNote();
       }
     });
     this.addCommand({
       id: "summarize-active-note",
-      name: "Summarize Active Note + Linked Context (Insert Callout)",
+      name: "Summarize active note and linked context",
       callback: () => {
         void this.summarizeActiveNoteCommand();
       }
     });
     this.addCommand({
       id: "auto-tag-and-frontmatter",
-      name: "Auto-Structure YAML Frontmatter & Tags for Active Note",
+      name: "Auto-structure YAML frontmatter and tags for active note",
       callback: () => {
         void this.autoStructureFrontmatterCommand();
       }
     });
     this.addCommand({
       id: "preview-secret-redaction",
-      name: "Scan Active Note for Secrets (Offline Privacy Check)",
+      name: "Scan active note for secrets",
       callback: () => {
         void this.scanActiveNoteForSecretsCommand();
       }
     });
     this.addCommand({
       id: "toggle-zero-telemetry",
-      name: "Toggle Zero-Telemetry Local-Only Privacy Mode",
+      name: "Toggle zero-telemetry local-only privacy mode",
       callback: async () => {
         this.settings.zeroTelemetryMode = !this.settings.zeroTelemetryMode;
         await this.saveSettings();
         this.updateStatusBar();
         new import_obsidian2.Notice(
-          this.settings.zeroTelemetryMode ? "Zero-Telemetry Local-Only Lock ENABLED (remote endpoints blocked)." : "Zero-Telemetry Local-Only Lock disabled (remote endpoints allowed with Secret Redaction)."
+          this.settings.zeroTelemetryMode ? "Zero-telemetry local-only lock enabled (remote endpoints blocked)." : "Zero-telemetry local-only lock disabled (remote endpoints allowed with secret redaction)."
         );
       }
     });
     this.addCommand({
       id: "toggle-mcp-server",
-      name: "Start / Stop Localhost 127.0.0.1 MCP Server (Pro)",
+      name: "Start or stop localhost 127.0.0.1 MCP server (Pro)",
       callback: () => {
         if (this.isMcpRunning()) {
           void this.stopMcpServer();
@@ -2844,7 +2841,7 @@ var VaultBridgePlugin = class extends import_obsidian2.Plugin {
     });
     this.addCommand({
       id: "copy-mcp-config",
-      name: "Copy Cursor / Claude Desktop MCP Config JSON (Pro)",
+      name: "Copy Cursor / Claude Desktop MCP config JSON (Pro)",
       callback: async () => {
         if (!this.ensureProOrPrompt("Localhost 127.0.0.1 MCP Server Config")) return;
         const configs = buildMcpClientConfigs(this.settings.mcpPort, this.settings.mcpAuthToken);
@@ -2854,21 +2851,21 @@ var VaultBridgePlugin = class extends import_obsidian2.Plugin {
     });
     this.addCommand({
       id: "run-custom-prompt",
-      name: "Run Custom Prompt Template on Active Note (Pro)",
+      name: "Run custom prompt template on active note (Pro)",
       callback: () => {
         void this.runCustomPromptTemplateCommand();
       }
     });
     this.addCommand({
       id: "export-semantic-index",
-      name: "Export Semantic Vault Index JSON (Pro)",
+      name: "Export semantic vault index JSON (Pro)",
       callback: () => {
         void this.exportSemanticIndexCommand();
       }
     });
     this.addCommand({
       id: "batch-auto-link",
-      name: "Batch Auto-Link Unlinked Note Mentions Across Vault (Pro)",
+      name: "Batch auto-link unlinked note mentions across vault (Pro)",
       callback: () => {
         void this.batchAutoLinkVaultCommand();
       }
@@ -2901,23 +2898,42 @@ var VaultBridgePlugin = class extends import_obsidian2.Plugin {
   getAccessPolicy() {
     return {
       allowedFolders: this.settings.allowedFolders,
-      excludedFolders: this.settings.excludedFolders
+      excludedFolders: this.settings.excludedFolders,
+      configDir: this.app.vault.configDir
     };
   }
   createLlmClient() {
-    return new VaultBridgeLlmClient({
-      provider: this.settings.provider,
-      endpointUrl: this.settings.endpointUrl,
-      model: this.settings.model,
-      apiKey: this.settings.apiKey,
-      temperature: this.settings.temperature,
-      maxTokens: this.settings.maxTokens,
-      zeroTelemetryMode: this.settings.zeroTelemetryMode,
-      redactSecretsBeforeSend: this.settings.redactSecretsBeforeSend,
-      redactLocalRequests: this.settings.redactLocalRequests,
-      redactPii: this.settings.redactPii,
-      licenseKey: this.settings.proLicenseKey
-    });
+    return new VaultBridgeLlmClient(
+      {
+        provider: this.settings.provider,
+        endpointUrl: this.settings.endpointUrl,
+        model: this.settings.model,
+        apiKey: this.settings.apiKey,
+        temperature: this.settings.temperature,
+        maxTokens: this.settings.maxTokens,
+        zeroTelemetryMode: this.settings.zeroTelemetryMode,
+        redactSecretsBeforeSend: this.settings.redactSecretsBeforeSend,
+        redactLocalRequests: this.settings.redactLocalRequests,
+        redactPii: this.settings.redactPii,
+        licenseKey: this.settings.proLicenseKey
+      },
+      async (input, init) => {
+        const rawHeaders = init?.headers;
+        const res = await (0, import_obsidian2.requestUrl)({
+          url: String(input),
+          method: init?.method ?? "POST",
+          headers: rawHeaders,
+          body: typeof init?.body === "string" ? init.body : void 0,
+          throw: false
+        });
+        return {
+          ok: res.status >= 200 && res.status < 300,
+          status: res.status,
+          statusText: String(res.status),
+          text: () => Promise.resolve(res.text)
+        };
+      }
+    );
   }
   isMcpRunning() {
     return this.mcpServer !== null && this.mcpServer.isRunning();
@@ -2985,7 +3001,7 @@ var VaultBridgePlugin = class extends import_obsidian2.Plugin {
     this.settings.mcpEnabled = false;
     await this.saveSettings();
     this.updateStatusBar();
-    new import_obsidian2.Notice("VaultBridge MCP Server stopped.");
+    new import_obsidian2.Notice("VaultBridge MCP server stopped.");
   }
   async restartMcpIfRunning() {
     if (this.isMcpRunning()) {
@@ -3121,24 +3137,23 @@ ${calloutBody}
     ];
     const view = this.app.workspace.getActiveViewOfType(import_obsidian2.MarkdownView);
     const selection = view?.editor?.getSelection() ?? "";
-    new PromptTemplatePickerModal(this.app, allTemplates, async (tpl) => {
+    new PromptTemplatePickerModal(this.app, allTemplates, (tpl) => {
       new import_obsidian2.Notice(`Running template "${tpl.name}"...`);
-      try {
-        const res = await this.createLlmClient().runPromptTemplate(
-          tpl,
-          {
-            path: gathered.file.path,
-            title: deriveNoteTitle(gathered.file.path, gathered.content),
-            content: gathered.content
-          },
-          gathered.linked,
-          selection
-        );
+      void this.createLlmClient().runPromptTemplate(
+        tpl,
+        {
+          path: gathered.file.path,
+          title: deriveNoteTitle(gathered.file.path, gathered.content),
+          content: gathered.content
+        },
+        gathered.linked,
+        selection
+      ).then(async (res) => {
         await navigator.clipboard.writeText(res.content);
         new import_obsidian2.Notice(`Template "${tpl.name}" complete \u2014 copied output to clipboard!`);
-      } catch (err) {
+      }).catch((err) => {
         new import_obsidian2.Notice(`Template error: ${err instanceof Error ? err.message : String(err)}`);
-      }
+      });
     }).open();
   }
   async collectAllowedVaultNotes() {
@@ -3155,18 +3170,20 @@ ${calloutBody}
   }
   async exportSemanticIndexCommand() {
     if (!this.ensureProOrPrompt("Semantic Vault Index JSON Export")) return;
-    const outPath = this.settings.semanticIndexOutputPath.trim() || "vaultbridge-index.json";
+    const outPath = (0, import_obsidian2.normalizePath)(
+      this.settings.semanticIndexOutputPath.trim() || "vaultbridge-index.json"
+    );
     const allowed = await this.collectAllowedVaultNotes();
     const index = buildSemanticIndex(allowed.map((item) => item.record));
     const jsonPayload = JSON.stringify(index, null, 2);
     const existing = this.app.vault.getAbstractFileByPath(outPath);
     if (existing instanceof import_obsidian2.TFile) {
-      await this.app.vault.modify(existing, jsonPayload);
+      await this.app.vault.process(existing, () => jsonPayload);
     } else {
       await this.app.vault.create(outPath, jsonPayload);
     }
     new import_obsidian2.Notice(
-      `Exported Semantic Index (${index.noteCount} notes, ${index.totalWords} words) -> ${outPath}`
+      `Exported semantic index (${index.noteCount} notes, ${index.totalWords} words) -> ${outPath}`
     );
   }
   async batchAutoLinkVaultCommand() {
@@ -3186,7 +3203,10 @@ ${calloutBody}
     for (const { file, record } of allowed) {
       const result = applyAutoLinks(record.content, candidates, file.path);
       if (result.linksAdded > 0) {
-        await this.app.vault.modify(file, result.content);
+        await this.app.vault.process(file, (latest) => {
+          const applied = applyAutoLinks(latest, candidates, file.path);
+          return applied.content;
+        });
         modifiedNotes++;
         totalLinksAdded += result.linksAdded;
       }

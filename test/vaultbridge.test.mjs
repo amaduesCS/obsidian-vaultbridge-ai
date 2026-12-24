@@ -41,7 +41,7 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 
 // Construct synthetic high-entropy test credentials dynamically so scanners never flag static fixtures
 const FAKE_OPENAI_KEY = ['sk', 'proj', '9xK2mP7qR4tV8wZ1bN5cF3hJ6kL0pQ9r'].join('-');
-const FAKE_GLM_KEY = ['4a9f8c2e1b7d6053a2e9c4f18d7b360e', 'Xy9KmP4qR7tW2vN8'].join('.');
+const FAKE_COMPOSITE_KEY = ['4a9f8c2e1b7d6053a2e9c4f18d7b360e', 'Xy9KmP4qR7tW2vN8'].join('.');
 const FAKE_GITHUB_TOKEN = ['ghp', 'A7bC9dE2fG4hI6jK8lM0nO2pQ4rS6tU8vW0x'].join('_');
 const FAKE_AWS_ACCESS = ['AKIA', '7Q9M2X4K8P3R5T6V'].join('');
 const FAKE_AWS_SECRET = ['wJalrXUtnFEMI/K7MDENG/bPxRfiCY', '9zK2mP7qR4'].join('');
@@ -125,11 +125,11 @@ test('Security: resolveSafeVaultFilePath blocks symlink escapes outside vault ro
 /*  2. Built-in Secret Redaction & Remote LLM Egress Protection               */
 /* ========================================================================== */
 
-test('Secret Redactor: strips OpenAI, GLM, GitHub, AWS & DB credentials while preserving benign text', () => {
+test('Secret Redactor: strips OpenAI, Composite API, GitHub, AWS & DB credentials while preserving benign text', () => {
   const note = [
     '# Deployment Runbook',
     `OPENAI_API_KEY=${FAKE_OPENAI_KEY}`,
-    `ZHIPU_API_KEY=${FAKE_GLM_KEY}`,
+    `PROVIDER_COMPOSITE_KEY=${FAKE_COMPOSITE_KEY}`,
     `GITHUB_TOKEN=${FAKE_GITHUB_TOKEN}`,
     `AWS_ACCESS_KEY_ID=${FAKE_AWS_ACCESS}`,
     `AWS_SECRET_ACCESS_KEY=${FAKE_AWS_SECRET}`,
@@ -141,14 +141,14 @@ test('Secret Redactor: strips OpenAI, GLM, GitHub, AWS & DB credentials while pr
   const result = redactText(note);
   assert.ok(result.redactionCount >= 6, `Expected >= 6 redactions, got ${result.redactionCount}`);
   assert.equal(result.redactedText.includes(FAKE_OPENAI_KEY), false);
-  assert.equal(result.redactedText.includes(FAKE_GLM_KEY), false);
+  assert.equal(result.redactedText.includes(FAKE_COMPOSITE_KEY), false);
   assert.equal(result.redactedText.includes(FAKE_GITHUB_TOKEN), false);
   assert.equal(result.redactedText.includes(FAKE_AWS_ACCESS), false);
   assert.equal(result.redactedText.includes(FAKE_AWS_SECRET), false);
   assert.equal(result.redactedText.includes(FAKE_DB_URI), false);
 
   assert.match(result.redactedText, /\[REDACTED_OPENAI_KEY_1\]/);
-  assert.match(result.redactedText, /\[REDACTED_ZHIPU_GLM_KEY_1\]/);
+  assert.match(result.redactedText, /\[REDACTED_COMPOSITE_API_KEY_1\]/);
   assert.match(result.redactedText, /\[REDACTED_GITHUB_TOKEN_1\]/);
   assert.match(result.redactedText, /\[REDACTED_AWS_ACCESS_KEY_1\]/);
   assert.match(result.redactedText, /\[REDACTED_AWS_SECRET_KEY_1\]/);
@@ -163,16 +163,16 @@ test('Secret Redactor: strips OpenAI, GLM, GitHub, AWS & DB credentials while pr
   assert.equal(suppressed.length, 0);
 });
 
-test('LLM Client: enforces Zero-Telemetry Local-Only Lock and redacts secrets before remote GLM-5.4 call', async () => {
+test('LLM Client: enforces Zero-Telemetry Local-Only Lock and redacts secrets before remote DeepSeek call', async () => {
   assert.equal(isLocalEndpoint('http://127.0.0.1:11434/v1/chat/completions'), true);
   assert.equal(isLocalEndpoint('http://localhost:1234/v1/chat/completions'), true);
-  assert.equal(isLocalEndpoint('https://open.bigmodel.cn/api/paas/v4/chat/completions'), false);
+  assert.equal(isLocalEndpoint('https://api.deepseek.com/v1/chat/completions'), false);
 
-  // Zero-Telemetry Lock must block outbound GLM-5.4 requests
+  // Zero-Telemetry Lock must block outbound remote API requests
   const lockedClient = new VaultBridgeLlmClient({
-    provider: 'glm',
-    endpointUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
-    model: 'glm-5.4',
+    provider: 'deepseek',
+    endpointUrl: 'https://api.deepseek.com/v1/chat/completions',
+    model: 'deepseek-chat',
     zeroTelemetryMode: true,
     redactSecretsBeforeSend: true,
   });
@@ -182,7 +182,7 @@ test('LLM Client: enforces Zero-Telemetry Local-Only Lock and redacts secrets be
     ZeroTelemetryViolationError,
   );
 
-  // When Zero-Telemetry Lock is OFF, remote GLM-5.4 call must redact all secrets before transmission
+  // When Zero-Telemetry Lock is OFF, remote DeepSeek call must redact all secrets before transmission
   let capturedBody = '';
   const mockFetch = async (_url, init) => {
     capturedBody = String(init?.body ?? '');
@@ -192,7 +192,7 @@ test('LLM Client: enforces Zero-Telemetry Local-Only Lock and redacts secrets be
       statusText: 'OK',
       async text() {
         return JSON.stringify({
-          model: 'glm-5.4',
+          model: 'deepseek-chat',
           choices: [{ message: { content: 'Clean summary produced without seeing raw keys.' } }],
         });
       },
@@ -201,9 +201,9 @@ test('LLM Client: enforces Zero-Telemetry Local-Only Lock and redacts secrets be
 
   const remoteClient = new VaultBridgeLlmClient(
     {
-      provider: 'glm',
-      endpointUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
-      model: 'glm-5.4',
+      provider: 'deepseek',
+      endpointUrl: 'https://api.deepseek.com/v1/chat/completions',
+      model: 'deepseek-chat',
       apiKey: 'mock-transport-token',
       zeroTelemetryMode: false,
       redactSecretsBeforeSend: true,
@@ -214,17 +214,17 @@ test('LLM Client: enforces Zero-Telemetry Local-Only Lock and redacts secrets be
   const response = await remoteClient.summarizeActiveNote({
     path: 'Projects/Keys.md',
     title: 'Keys',
-    content: `Deploy uses ${FAKE_OPENAI_KEY}, ${FAKE_GLM_KEY}, ${FAKE_GITHUB_TOKEN}, and ${FAKE_AWS_ACCESS}.`,
+    content: `Deploy uses ${FAKE_OPENAI_KEY}, ${FAKE_COMPOSITE_KEY}, ${FAKE_GITHUB_TOKEN}, and ${FAKE_AWS_ACCESS}.`,
   });
 
   assert.equal(response.isLocal, false);
   assert.equal(response.redactedSecretCount, 4);
   assert.equal(capturedBody.includes(FAKE_OPENAI_KEY), false);
-  assert.equal(capturedBody.includes(FAKE_GLM_KEY), false);
+  assert.equal(capturedBody.includes(FAKE_COMPOSITE_KEY), false);
   assert.equal(capturedBody.includes(FAKE_GITHUB_TOKEN), false);
   assert.equal(capturedBody.includes(FAKE_AWS_ACCESS), false);
   assert.ok(capturedBody.includes('[REDACTED_OPENAI_KEY_1]'));
-  assert.ok(capturedBody.includes('[REDACTED_ZHIPU_GLM_KEY_1]'));
+  assert.ok(capturedBody.includes('[REDACTED_COMPOSITE_API_KEY_1]'));
   assert.ok(capturedBody.includes('[REDACTED_GITHUB_TOKEN_1]'));
   assert.ok(capturedBody.includes('[REDACTED_AWS_ACCESS_KEY_1]'));
 
@@ -390,20 +390,20 @@ test('MCP Bridge: live 127.0.0.1 JSON-RPC server (initialize, tools/list, vault_
       '',
       '# VaultBridge Architecture',
       '',
-      'Connects Obsidian vaults to Ollama and [[GLM-5.4 Notes]] securely.',
+      'Connects Obsidian vaults to Ollama and [[DeepSeek Notes]] securely.',
       `Never leak OpenAI key ${FAKE_OPENAI_KEY} or GitHub token ${FAKE_GITHUB_TOKEN}.`,
     ].join('\n'),
     'utf8',
   );
 
   fs.writeFileSync(
-    path.join(tmpVault, 'Projects', 'GLM-5.4 Notes.md'),
+    path.join(tmpVault, 'Projects', 'DeepSeek Notes.md'),
     [
-      '# GLM-5.4 Coding Plan Notes',
+      '# DeepSeek Coding Notes',
       '',
       'References [[Architecture]] for the local MCP server specification.',
-      `Testing Zhipu key ${FAKE_GLM_KEY} and AWS key ${FAKE_AWS_ACCESS}.`,
-      '#llm #glm',
+      `Testing composite key ${FAKE_COMPOSITE_KEY} and AWS key ${FAKE_AWS_ACCESS}.`,
+      '#llm #deepseek',
     ].join('\n'),
     'utf8',
   );
@@ -505,12 +505,12 @@ test('MCP Bridge: live 127.0.0.1 JSON-RPC server (initialize, tools/list, vault_
     const searchData = search.json.result.structuredContent;
     const returnedPaths = searchData.results.map((r) => r.path);
     assert.ok(returnedPaths.includes('Projects/Architecture.md'));
-    assert.ok(returnedPaths.includes('Projects/GLM-5.4 Notes.md'));
+    assert.ok(returnedPaths.includes('Projects/DeepSeek Notes.md'));
     assert.equal(returnedPaths.includes('Private/Diary.md'), false);
     // Verify secrets never appear in search snippets
     const searchSerialized = JSON.stringify(searchData);
     assert.equal(searchSerialized.includes(FAKE_OPENAI_KEY), false);
-    assert.equal(searchSerialized.includes(FAKE_GLM_KEY), false);
+    assert.equal(searchSerialized.includes(FAKE_COMPOSITE_KEY), false);
     assert.equal(searchSerialized.includes(FAKE_GITHUB_TOKEN), false);
     assert.equal(searchSerialized.includes(FAKE_AWS_ACCESS), false);
 
@@ -529,7 +529,7 @@ test('MCP Bridge: live 127.0.0.1 JSON-RPC server (initialize, tools/list, vault_
     assert.equal(noteData.content.includes(FAKE_GITHUB_TOKEN), false);
     assert.ok(noteData.content.includes('[REDACTED_OPENAI_KEY_1]'));
     assert.ok(noteData.content.includes('[REDACTED_GITHUB_TOKEN_1]'));
-    assert.deepEqual(noteData.outgoingLinks, ['GLM-5.4 Notes']);
+    assert.deepEqual(noteData.outgoingLinks, ['DeepSeek Notes']);
 
     for (const badPath of ['../outside.md', '.obsidian/app.json', 'Private/Diary.md']) {
       const blocked = await rpc({
@@ -591,7 +591,7 @@ test('MCP Bridge: live 127.0.0.1 JSON-RPC server (initialize, tools/list, vault_
     });
     assert.equal(maliciousDate.json.result.isError, true);
 
-    // 8. tools/call -> vault_backlinks (includes Projects/GLM-5.4 Notes.md & Daily/2026-12-23.md, excludes Private/Diary.md)
+    // 8. tools/call -> vault_backlinks (includes Projects/DeepSeek Notes.md & Daily/2026-12-23.md, excludes Private/Diary.md)
     const backlinks = await rpc({
       jsonrpc: '2.0',
       id: 9,
@@ -600,7 +600,7 @@ test('MCP Bridge: live 127.0.0.1 JSON-RPC server (initialize, tools/list, vault_
     });
     assert.equal(backlinks.json.result.isError, false);
     const blPaths = backlinks.json.result.structuredContent.backlinks.map((b) => b.sourcePath);
-    assert.ok(blPaths.includes('Projects/GLM-5.4 Notes.md'));
+    assert.ok(blPaths.includes('Projects/DeepSeek Notes.md'));
     assert.ok(blPaths.includes('Daily/2026-12-23.md'));
     assert.equal(blPaths.includes('Private/Diary.md'), false);
 
@@ -619,12 +619,12 @@ test('MCP Bridge: live 127.0.0.1 JSON-RPC server (initialize, tools/list, vault_
       jsonrpc: '2.0',
       id: 10,
       method: 'tools/call',
-      params: { name: 'vault_search', arguments: { query: 'GLM', tag: '#glm' } },
+      params: { name: 'vault_search', arguments: { query: 'DeepSeek', tag: '#deepseek' } },
     });
     assert.equal(tagSearch.json.result.isError, false);
     assert.deepEqual(
       tagSearch.json.result.structuredContent.results.map((r) => r.path),
-      ['Projects/GLM-5.4 Notes.md'],
+      ['Projects/DeepSeek Notes.md'],
     );
 
     const resourcesList = await rpc({ jsonrpc: '2.0', id: 11, method: 'resources/list' });
@@ -764,6 +764,8 @@ test('Release Artifacts: manifest.json, versions.json, main.js CJS bundle & .zip
         PluginSettingTab: class {},
         Setting: class {},
         TFile: class {},
+        normalizePath: (p) => String(p).replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''),
+        requestUrl: async () => ({ status: 200, text: '{}' }),
       };
     }
     return origLoad.call(this, request, parent, isMain);
