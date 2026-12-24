@@ -5,7 +5,7 @@
   "minAppVersion": "1.5.0",
   "description": "Connect your vault to Ollama, LM Studio, DeepSeek, or OpenAI-compatible APIs with built-in secret redaction and a localhost 127.0.0.1 MCP bridge for Cursor and Claude Desktop.",
   "author": "VaultBridge Labs",
-  "authorUrl": "https://github.com/Shah-Limon/obsidian-vaultbridge-ai",
+  "authorUrl": "https://github.com/amaduesCS/obsidian-vaultbridge-ai",
   "fundingUrl": {
     "Afdian (CN)": "https://afdian.com/a/vaultbridge",
     "Mianbaoduo (CN)": "https://mbd.pub/o/vaultbridge"

@@ -7,7 +7,7 @@ const prod = process.argv[2] === 'production';
 const banner = `/*
  * Obsidian VaultBridge AI v1.0.0
  * Bundled CommonJS release artifact for Obsidian Desktop (Electron).
- * Source: https://github.com/Shah-Limon/obsidian-vaultbridge-ai
+ * Source: https://github.com/amaduesCS/obsidian-vaultbridge-ai
  */`;
 
 const nodeExternals = [

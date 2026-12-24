@@ -1,7 +1,7 @@
 /*
  * Obsidian VaultBridge AI v1.0.0
  * Bundled CommonJS release artifact for Obsidian Desktop (Electron).
- * Source: https://github.com/Shah-Limon/obsidian-vaultbridge-ai
+ * Source: https://github.com/amaduesCS/obsidian-vaultbridge-ai
  */
 "use strict";
 var __create = Object.create;
@@ -48,7 +48,7 @@ var LICENSE_REGEX = /^VBPRO-([A-Z0-9]{4})-([A-F0-9]{8})-([A-F0-9]{8})$/;
 var STOREFRONT_URLS = Object.freeze({
   afdian: "https://afdian.com/a/vaultbridge",
   mianbaoduo: "https://mbd.pub/o/vaultbridge",
-  global: "https://github.com/Shah-Limon/obsidian-vaultbridge-ai#pro-tier-offline-license"
+  global: "https://github.com/amaduesCS/obsidian-vaultbridge-ai#pro-tier-offline-license"
 });
 var ProLicenseRequiredError = class extends Error {
   code = "PRO_LICENSE_REQUIRED";

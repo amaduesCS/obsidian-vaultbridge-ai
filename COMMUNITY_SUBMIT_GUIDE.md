@@ -45,11 +45,11 @@ Obsidian's plugin installer looks up GitHub release tags matching `manifest.json
 ## Step 3: Submit via Official Obsidian Community Portal (`community.obsidian.md`)
 
 1. Open [https://community.obsidian.md](https://community.obsidian.md) and **Sign in** with your Obsidian account (`https://obsidian.md/account/`).
-2. In your Community profile sidebar, click **Connect** under **GitHub** to verify ownership of `Shah-Limon/obsidian-vaultbridge-ai`.
+2. In your Community profile sidebar, click **Connect** under **GitHub** to verify ownership of `amaduesCS/obsidian-vaultbridge-ai`.
 3. Open **Plugins** in the sidebar and click **New plugin**.
 4. Enter the repository URL:
    ```text
-   https://github.com/Shah-Limon/obsidian-vaultbridge-ai
+   https://github.com/amaduesCS/obsidian-vaultbridge-ai
    ```
 5. Review and agree to the Obsidian Developer Policies and click **Submit**.
 6. Automated verification runs immediately against HEAD `manifest.json` + GitHub Release `1.0.0` + `eslint-plugin-obsidianmd` checks — once green, click **Publish**!
